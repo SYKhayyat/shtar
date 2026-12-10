@@ -1,0 +1,146 @@
+#+TITLE: shtar
+#+SUBTITLE: the file says what shall be, the backends say how
+
+* The model
+
+A config file lists statements. A statement is a call to a *backend*. A backend
+is a file holding one command. `shtar sync` asks each statement whether it is
+already true and, if not, runs the backend's apply.
+
+That is the whole tool. It ships no knowledge of apt, cargo, git, systemd or
+anything else: there is no vocabulary in here to keep backwards-compatible.
+
+* The config file is Common Lisp
+
+Not "a config language that looks like Lisp" -- it is read and *evaluated* by
+the running program, in a package that holds one function per backend. So:
+
+#+begin_src lisp
+(dolist (path '("~/.local/bin" "~/.local/share/notes"))
+  (dir path))
+
+(when (string= (sb-ext:posix-getenv "USER") "shaul")
+  (dir "~/.local/share/only-for-shaul"))
+
+(absent (dir "~/.local/share/obsolete"))
+#+end_src
+
+`if`, `when`, `dolist`, `mapcar`, `let`, `defun` and `defmacro` work because
+they are the language, not a feature added on top.
+
+**The one rule that follows from evaluating:** a verb is a function, so its
+arguments are evaluated. A literal name is a string or a quoted symbol --
+`(apt "ripgrep")` or `(apt 'ripgrep)`, never `(apt ripgrep)`, which asks for the
+value of a variable called `ripgrep`. The error message says so, and says it at
+the line it happened on.
+
+Evaluating is safe because the verbs only *record*. Reading a file never touches
+the machine; only `sync` does.
+
+* A backend
+
+One file in the backend directory, named after the verb. Two ways to write it,
+one meaning:
+
+#+begin_src lisp
+(defbackend apt
+  :check  "dpkg -s {1}"                  ; exit 0 means already satisfied
+  :apply  "sudo apt-get install -y {1}"  ; make it so
+  :revert "sudo apt-get remove -y {1}"   ; make it not so
+  :list   "dpkg-query -f '${binary:Package}\n' -W")
+#+end_src
+
+#+begin_src lisp
+(defbackend apt :run "apt-dispatch")
+;; called as: apt-dispatch check ripgrep
+;;            apt-dispatch apply ripgrep
+;;            apt-dispatch revert ripgrep
+;;            apt-dispatch list
+#+end_src
+
+The second is the canonical form; the first is sugar that fills in a template.
+Either way a backend is **one command given an action word**, so a shell script,
+a binary, or a wrapper around curl plugs in with no API to learn.
+
+| key         | meaning                                                          |
+|-------------+------------------------------------------------------------------|
+| `:check`    | exit 0 = the statement is already true                           |
+| `:apply`    | make it true                                                     |
+| `:revert`   | make it untrue; what `(absent ...)` runs                         |
+| `:list`     | one item per line, everything this backend provides              |
+| `:run`      | the command that receives the action word instead of templates    |
+| `:after`    | backend names that must finish first                             |
+| `:parallel` | this backend's statements may run concurrently                   |
+| `:once`     | one call for all of its statements, batch style                   |
+
+Placeholders in templates: `{}` or `{*}` is every argument, `{1}` `{2}` are
+positions. A leading `~` in an argument becomes `$HOME`. Quote paths in the
+template (`'{2}'`) -- arguments are substituted verbatim.
+
+Every backend runs with `SHTAR_DIR` and `SHTAR_BACKEND_DIR` in its environment,
+so a backend script can find its own directory instead of guessing:
+`:run "sh \"$SHTAR_BACKEND_DIR/pipe.sh\""`.
+
+`--prune` compares a listed item against the *first argument* of each declared
+statement. A backend whose item name differs from its first argument keeps
+everything (nothing is removed), which is the safe direction to be wrong in.
+
+* Verbs
+
+#+begin_src sh
+shtar check            # probe everything, change nothing. exit 1 if unsatisfied
+shtar sync             # probe, then apply what is missing
+shtar sync --prune     # also remove what a :list backend has and the file does not
+shtar emit sh          # print the shell script a sync would run
+shtar adopt apt        # print statements for what apt already provides
+shtar backends         # list the backends it found
+#+end_src
+
+Options: `--config PATH`, `--dir PATH`, `--backend-dir PATH`, `--jobs N`.
+
+Exit codes: `0` fine, `1` something unsatisfied or failed, `2` your file or a
+backend is wrong, `3` the machine refused, `4` shtar broke.
+
+* Parallelism
+
+`check` and `sync` run one thread per backend, so `apt` and `cargo` and `git`
+work at the same time. Statements *within* a backend stay in file order, because
+the lock that breaks is always the backend's own. `:after` orders backends;
+`:parallel` lets a backend's own statements go at once. Results are always
+reported in file order.
+
+* What it does not do
+
+No state file, no lockfile, no confirmation prompts, no dry-run flag (that is
+`emit`), no rollback, no transactions, no dependency graph between statements, no
+profiles, no per-user scoping. `sync` runs backends as you, and a wrong template
+runs the wrong thing. Everything that is not a statement is somebody else's job.
+
+* Files
+
+| file                | what it is                                              |
+|---------------------+---------------------------------------------------------|
+| `src/conditions.lisp` | the three error classes and the file:line they carry  |
+| `src/template.lisp`   | `{}` `{N}` `~` expansion and shell quoting -- pure     |
+| `src/statement.lisp`  | the statement struct, the recorded list, verb interning |
+| `src/sexp.lisp`       | reading and evaluating a file, with positions          |
+| `src/verbs.lisp`      | `absent`, `include` -- the two builtins                |
+| `src/backend.lisp`    | backend struct, `defbackend`, loading, `:after` layers  |
+| `src/run.lisp`        | the only code that starts a process                    |
+| `src/parallel.lisp`   | threads                                                  |
+| `src/engine.lisp`     | check / sync / emit / prune / adopt                      |
+| `src/report.lisp`     | the `[ ok ]` lines and the summary                       |
+| `src/cli.lisp`        | arguments, paths, exit codes                             |
+| `backends/*.lisp`     | example backends: apt cargo github symlink dir file service pipe |
+| `example/config.lisp` | a config that uses them                                  |
+
+* Build and test
+
+#+begin_src sh
+./shtar check --dir . --config example/config.lisp   # development, via sbcl
+make test                                            # unit + end to end
+make image                                           # ./shtar-core, no ASDF at startup
+#+end_src
+
+The end-to-end suite uses fake backends in a throwaway `$HOME`: nothing outside
+the temporary directory is touched and no root is needed.

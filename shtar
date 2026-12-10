@@ -1,0 +1,5 @@
+#!/bin/sh
+# shtar -- development wrapper. The released form is `make image' -> ./shtar-core.
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+exec sbcl --noinform --non-interactive --disable-debugger \
+          --load "$here/run.lisp" -- "$@" </dev/null

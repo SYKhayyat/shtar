@@ -1,0 +1,377 @@
+#!/bin/sh
+# End-to-end: real statements, fake backends, a throwaway HOME.
+# No root, no network, nothing touched outside $tmp.
+set -u
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
+shtar=$root/shtar
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+home=$tmp/home
+cfg=$tmp/cfg
+mkdir -p "$home" "$cfg/backends"
+export HOME=$home SHTAR_DIR=$cfg
+unset XDG_CONFIG_HOME
+
+pass=0
+fail=0
+ok()  { pass=$((pass + 1)); printf 'ok   %s\n' "$1"; }
+bad() { fail=$((fail + 1)); printf 'FAIL %s\n' "$1"; }
+
+# run VERB... -> sets $code and $out
+run() {
+    out=$("$shtar" "$@" 2>&1)
+    code=$?
+}
+
+expect_code() {   # label expected
+    if [ "$code" = "$2" ]; then ok "$1"; else bad "$1 (exit $code, wanted $2)"; printf '%s\n' "$out" | head -5; fi
+}
+expect_in() {     # label needle
+    if printf '%s' "$out" | grep -qF "$2"; then ok "$1"; else bad "$1 (no '$2')"; printf '%s\n' "$out" | head -5; fi
+}
+expect_not_in() {
+    if printf '%s' "$out" | grep -qF "$2"; then bad "$1 (found '$2')"; else ok "$1"; fi
+}
+expect_file()     { if [ -e "$2" ]; then ok "$1"; else bad "$1 ($2 missing)"; fi }
+expect_no_file()  { if [ -e "$2" ]; then bad "$1 ($2 still there)"; else ok "$1"; fi }
+expect_lines() {  # label file count
+    n=$(wc -l < "$2" 2>/dev/null || echo 0)
+    if [ "$n" -eq "$3" ]; then ok "$1"; else bad "$1 ($n lines in $2, wanted $3)"; cat "$2" 2>/dev/null; fi
+}
+
+### backends ---------------------------------------------------------------
+
+cat > "$cfg/backends/mark.lisp" <<'LISP'
+(defbackend mark
+  :check  "test -f \"$HOME/marks/{1}\""
+  :apply  "mkdir -p \"$HOME/marks\" && echo {1} >> \"$HOME/apply.log\" && : > \"$HOME/marks/{1}\""
+  :revert "rm -f \"$HOME/marks/{1}\"")
+LISP
+
+cat > "$cfg/backends/slow-a.lisp" <<'LISP'
+(defbackend slow-a
+  :check "false"
+  :apply "sleep 0.4")
+LISP
+
+cat > "$cfg/backends/slow-b.lisp" <<'LISP'
+(defbackend slow-b
+  :check "false"
+  :apply "sleep 0.4")
+LISP
+
+cat > "$cfg/backends/first.lisp" <<'LISP'
+(defbackend first
+  :check "false"
+  :apply "echo a >> \"$HOME/order.log\"")
+LISP
+
+cat > "$cfg/backends/second.lisp" <<'LISP'
+(defbackend second
+  :after (first)
+  :check "false"
+  :apply "echo b >> \"$HOME/order.log\"")
+LISP
+
+cat > "$cfg/backends/batch.lisp" <<'LISP'
+(defbackend batch
+  :once t
+  :check "false"
+  :apply "echo batch >> \"$HOME/batch.log\"")
+LISP
+
+cat > "$cfg/backends/pool.lisp" <<'LISP'
+(defbackend pool
+  :check  "test -f \"$HOME/pool/{1}\""
+  :list   "ls \"$HOME/pool\" 2>/dev/null"
+  :revert "rm -f \"$HOME/pool/{1}\""
+  :apply  "mkdir -p \"$HOME/pool\" && : > \"$HOME/pool/{1}\"")
+LISP
+
+cat > "$cfg/backends/pipe.lisp" <<'LISP'
+(defbackend pipe
+  :run "sh \"$SHTAR_DIR/backends/pipe.sh\"")
+LISP
+cp "$root/backends/pipe.sh" "$cfg/backends/pipe.sh"
+
+### check is a probe, sync acts --------------------------------------------
+
+cat > "$cfg/config.lisp" <<'LISP'
+(mark "one")
+(mark "two")
+LISP
+
+run check
+expect_code "check on a clean machine exits 1" 1
+expect_in   "check names what is missing" "[ -- ]"
+
+run sync
+expect_code "sync succeeds" 0
+expect_file "sync made the first thing" "$home/marks/one"
+expect_file "sync made the second thing" "$home/marks/two"
+expect_lines "sync applied each statement once" "$home/apply.log" 2
+
+run check
+expect_code "check is satisfied afterwards" 0
+expect_in   "check reports ok" "[ ok ]"
+
+run sync
+expect_lines "a second sync changed nothing" "$home/apply.log" 2
+
+### absent ----------------------------------------------------------------
+
+cat > "$cfg/config.lisp" <<'LISP'
+(absent (mark "one"))
+LISP
+
+run check
+expect_code "absent is unsatisfied while the thing is there" 1
+run sync
+expect_no_file "absent removed it" "$home/marks/one"
+run check
+expect_code "absent is satisfied once gone" 0
+expect_in   "absent reads as ok" "[ ok ]"
+
+### emit ------------------------------------------------------------------
+
+cat > "$cfg/config.lisp" <<'LISP'
+(mark "three")
+(absent (mark "two"))
+LISP
+
+run emit sh
+expect_code "emit exits 0" 0
+expect_in   "emit guards an apply with its check" "if ! {"
+expect_in   "emit inverts an absent statement" "then rm -f"
+
+### a broken file says where ----------------------------------------------
+
+cat > "$cfg/config.lisp" <<'LISP'
+(mark "fine")
+(nosuchbackend "x")
+LISP
+
+run check
+expect_code "an unknown verb is a config error" 2
+expect_in   "the error names the file and line" "config.lisp:2"
+expect_in   "the error names the backend" "nosuchbackend"
+
+cat > "$cfg/config.lisp" <<'LISP'
+(mark one)
+LISP
+
+run check
+expect_code "an evaluated argument that is unbound is a config error" 2
+expect_in   "and the error explains quoting" "quote"
+
+### include ---------------------------------------------------------------
+
+cat > "$cfg/more.lisp" <<'LISP'
+(mark "four")
+LISP
+cat > "$cfg/config.lisp" <<'LISP'
+(mark "three")
+(include "more.lisp")
+LISP
+
+run check
+expect_code "include contributes statements" 1
+n=$(printf '%s' "$out" | grep -c "^\[" || true)
+if [ "$n" = "2" ]; then ok "include added exactly one statement"; else bad "include produced $n result lines, wanted 2"; fi
+
+cat > "$cfg/config.lisp" <<'LISP'
+(include "config.lisp")
+LISP
+run check
+expect_code "a file that includes itself is an error, not a hang" 2
+expect_in   "and it says so" "includes itself"
+
+### parallel across backends, serial within one ---------------------------
+
+cat > "$cfg/config.lisp" <<'LISP'
+(slow-a "1")
+(slow-b "1")
+LISP
+# One backend, to measure startup and a single sleep.
+cat > "$cfg/config.lisp" <<'LISP'
+(slow-a "1")
+LISP
+start=$(date +%s%N)
+run sync
+end=$(date +%s%N)
+one=$(( (end - start) / 1000000 ))
+
+cat > "$cfg/config.lisp" <<'LISP'
+(slow-a "1")
+(slow-b "1")
+LISP
+start=$(date +%s%N)
+run sync
+end=$(date +%s%N)
+two=$(( (end - start) / 1000000 ))
+expect_code "two slow backends sync" 0
+# Parallel means the second backend costs nearly nothing on top of the first.
+if [ "$two" -lt $(( one + 400 )) ]; then
+    ok "backends ran in parallel (one=${one}ms, two=${two}ms)"
+else
+    bad "backends ran one after the other (one=${one}ms, two=${two}ms)"
+fi
+
+### :after ----------------------------------------------------------------
+
+rm -f "$home/order.log"
+cat > "$cfg/config.lisp" <<'LISP'
+(second "x")
+(first "x")
+LISP
+run sync
+expect_code ":after sync succeeds" 0
+if [ "$(cat "$home/order.log" 2>/dev/null | tr -d '\n')" = "ab" ]; then
+    ok ":after overrode the file order"
+else
+    bad ":after did not order the backends: $(cat "$home/order.log" 2>/dev/null | tr -d '\n')"
+fi
+
+### :once -----------------------------------------------------------------
+
+rm -f "$home/batch.log"
+cat > "$cfg/config.lisp" <<'LISP'
+(batch "a")
+(batch "b")
+(batch "c")
+LISP
+run sync
+expect_code ":once sync succeeds" 0
+expect_lines ":once made one call for three statements" "$home/batch.log" 1
+
+### the canonical :run form ----------------------------------------------
+
+cat > "$cfg/config.lisp" <<'LISP'
+(pipe "alpha")
+LISP
+run check
+expect_code "a :run backend probes" 1
+run sync
+expect_code "a :run backend applies" 0
+run check
+expect_code "and is idempotent" 0
+
+### prune -----------------------------------------------------------------
+
+mkdir -p "$home/pool"
+: > "$home/pool/alpha"
+: > "$home/pool/beta"
+cat > "$cfg/config.lisp" <<'LISP'
+(pool "alpha")
+LISP
+run sync
+expect_file "prune does not remove anything without --prune" "$home/pool/beta"
+run sync --prune
+expect_code "sync --prune succeeds" 0
+expect_file "prune kept the declared item" "$home/pool/alpha"
+expect_no_file "prune removed the undeclared item" "$home/pool/beta"
+expect_in   "prune reports the removal" "rm"
+
+### adopt -----------------------------------------------------------------
+
+run adopt pool
+expect_code "adopt exits 0" 0
+expect_in   "adopt prints a statement for what exists" '(pool "alpha")'
+
+### the shipped backends, for real ----------------------------------------
+
+cp "$root/backends/dir.lisp" "$root/backends/symlink.lisp" "$root/backends/file.lisp" "$cfg/backends/"
+printf 'content\n' > "$tmp/source.txt"
+cat > "$cfg/config.lisp" <<LISP
+(dir "$home/real/data")
+(symlink "$tmp/source.txt" "$home/real/link")
+(file "$tmp/source.txt" "$home/real/copy")
+LISP
+
+run check
+expect_code "the shipped backends report what is missing" 1
+run sync
+expect_code "the shipped backends converge" 0
+if [ -d "$home/real/data" ] && [ -L "$home/real/link" ] && [ -f "$home/real/copy" ]; then
+    ok "dir, symlink and file did what they say"
+else
+    bad "a shipped backend did not act"
+fi
+run check
+expect_code "and converge to nothing to do" 0
+expect_not_in "no change is reported on the second run" "[chg ]"
+printf 'changed\n' > "$tmp/source.txt"
+run sync
+expect_code "editing the source reconverges" 0
+expect_in "a changed copy is a change" "[chg ]"
+
+### ordering mistakes and :parallel ---------------------------------------
+
+cat > "$cfg/backends/ring-a.lisp" <<'LISP'
+(defbackend ring-a :after (ring-b) :check "false" :apply "true")
+LISP
+cat > "$cfg/backends/ring-b.lisp" <<'LISP'
+(defbackend ring-b :after (ring-a) :check "false" :apply "true")
+LISP
+printf '(ring-a "x")\n(ring-b "x")\n' > "$cfg/config.lisp"
+run sync
+expect_code "a circular :after is refused" 2
+expect_in   "and it names the cycle" "circular"
+
+cat > "$cfg/backends/wide.lisp" <<'LISP'
+(defbackend wide :parallel t :check "false" :apply "sleep 0.4")
+LISP
+printf '(wide "1")\n' > "$cfg/config.lisp"
+start=$(date +%s%N); run sync; end=$(date +%s%N)
+wide_one=$(( (end - start) / 1000000 ))
+printf '(wide "1")\n(wide "2")\n' > "$cfg/config.lisp"
+start=$(date +%s%N); run sync; end=$(date +%s%N)
+wide_two=$(( (end - start) / 1000000 ))
+expect_code ":parallel sync succeeds" 0
+if [ "$wide_two" -lt $(( wide_one + 300 )) ]; then
+    ok ":parallel ran one backend's statements together (one=${wide_one}ms, two=${wide_two}ms)"
+else
+    bad ":parallel did not overlap (one=${wide_one}ms, two=${wide_two}ms)"
+fi
+
+### the command line itself -----------------------------------------------
+
+run backends
+expect_code "backends lists them" 0
+expect_in   "and names one" "mark"
+
+run --help
+expect_code "--help exits 0" 0
+expect_in   "and explains the contract" "action word"
+
+run nonsense
+expect_code "an unknown verb is refused" 2
+
+### --jobs ----------------------------------------------------------------
+
+printf '(slow-a "1")\n(slow-b "1")\n' > "$cfg/config.lisp"
+start=$(date +%s%N); run sync --jobs 1; end=$(date +%s%N)
+serial=$(( (end - start) / 1000000 ))
+start=$(date +%s%N); run sync --jobs 2; end=$(date +%s%N)
+parallel=$(( (end - start) / 1000000 ))
+expect_code "--jobs 1 syncs" 0
+if [ "$serial" -gt $(( parallel + 250 )) ]; then
+    ok "--jobs 1 really did serialize (${serial}ms vs ${parallel}ms)"
+else
+    bad "--jobs 1 did not serialize (${serial}ms vs ${parallel}ms)"
+fi
+
+### a backend file that will not read ------------------------------------
+
+printf '(defbackend broken :check "true"\n' > "$cfg/backends/broken.lisp"
+printf '(broken "x")\n' > "$cfg/config.lisp"
+run check
+expect_code "a broken backend file is a config error" 2
+expect_in   "and the error names the file" "broken.lisp:1"
+rm -f "$cfg/backends/broken.lisp"
+
+### summary ---------------------------------------------------------------
+
+printf '\n%d passed, %d failed\n' "$pass" "$fail"
+[ "$fail" -eq 0 ]

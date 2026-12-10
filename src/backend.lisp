@@ -1,0 +1,117 @@
+;;;; backend.lisp -- one name, one command, and the policies around it.
+
+(in-package :shtar.backend)
+
+;;; THE CONTRACT, in one line: a backend is a command that is given an action
+;;; word and the statement's arguments.
+;;;
+;;;   apt check ripgrep        -> exit 0 means satisfied
+;;;   apt apply ripgrep        -> make it so
+;;;   apt revert ripgrep       -> make it not so
+;;;   apt list                 -> one item per line, everything it provides
+;;;
+;;; Four action words, one command. The :check/:apply/:revert/:list keys are
+;;; sugar for the same thing: the tool generates the dispatcher for you when you
+;;; would rather not write one.
+(defstruct (backend (:constructor make-backend
+                                  (&key name check apply revert list run
+                                        after parallel once)))
+  (name "" :read-only t)
+  check apply revert list      ; templates with {} {1}.. -- sugar
+  run                          ; the command that receives the action word
+  after                        ; backend names that must finish first
+  parallel                     ; statements of this backend may run together
+  once)                        ; one call for all of its statements, batch style
+
+(defvar *backends* (make-hash-table :test 'equal))
+(defvar *backend-dir* nil)
+
+(defun register (name &key check apply revert list run after parallel once)
+  "Add a backend and make it callable in the config file."
+  (let ((key (string-downcase (string name))))
+    (when (gethash key *backends*)
+      (fail 'backend-error "backend ~s is defined twice" key))
+    ;; Two policies that contradict each other: :parallel splits the group into
+    ;; one thread per statement, and :once exists to make the group one call.
+    (when (and parallel once)
+      (fail 'backend-error "backend ~s asks for :parallel and :once, which cannot both hold" key))
+    (setf (gethash key *backends*)
+          (make-backend :name key :check check :apply apply :revert revert
+                        :list list :run run :after after
+                        :parallel parallel :once once))
+    (shtar.statement:define-verb! name)
+    key))
+
+(defmacro defbackend (name &body keys)
+  "Declare a backend. The shape of the whole tool: a name, and what to run.
+
+  (defbackend apt :check \"dpkg -s {1}\" :apply \"sudo apt-get install -y {1}\")
+  (defbackend apt :run \"apt-dispatch\")
+
+Every value is taken literally, not evaluated: a backend is data, and `:after
+(first)' must mean the backend called FIRST even when FIRST is also a Lisp
+function. Use ~ or a variable in the *config*, not here."
+  `(register ',name
+             ,@(loop for (key value) on keys by #'cddr
+                     append (list key `',value))))
+
+(defun find-backend (name)
+  (or (gethash (string-downcase (string name)) *backends*)
+      (fail 'backend-error
+            "no backend named ~s. Looked in ~a; backends there: ~{~a~^, ~}"
+            name (or *backend-dir* "<no backend directory>")
+            (if (zerop (hash-table-count *backends*))
+                '("none")
+                (backend-names)))))
+
+(defun backend-names ()
+  (sort (loop for k being the hash-keys of *backends* collect k) #'string<))
+
+(defun as-directory (thing)
+  "THING as a directory pathname, whether it was written with a trailing slash or not."
+  (let ((path (pathname thing)))
+    (if (or (null (pathname-name path)) (equal (pathname-name path) ""))
+        path
+        (make-pathname :defaults path :name nil :type nil :version nil
+                       :directory (append (or (pathname-directory path) '(:relative))
+                                          (list (pathname-name path)))))))
+
+(defun load-backends (directory)
+  "Read every backends/*.lisp under DIRECTORY. Their DEFBACKEND forms are the
+whole vocabulary of the tool."
+  (setf *backend-dir* (princ-to-string directory))
+  (clrhash *backends*)
+  (dolist (file (sort (directory (merge-pathnames "*.lisp" (as-directory directory)))
+                      #'string< :key #'princ-to-string))
+    (shtar.sexp:read-and-eval-file file))
+  (when (zerop (hash-table-count *backends*))
+    (fail 'backend-error
+          "no backends in ~a -- a config can say nothing without one" directory))
+  (backend-names))
+
+(defun layers (names)
+  "Order NAMES into layers by the :after declarations.
+Each layer can run at once; layers run in order. A cycle is an error naming the
+backends in it, because a silent arbitrary order is worse than a refusal."
+  (let ((deps (mapcar (lambda (n)
+                        (cons n (remove-if-not
+                                 (lambda (d) (member d names :test #'string-equal))
+                                 (backend-after (find-backend n)))))
+                      names)))
+    (loop with done = '()
+          with result = '()
+          for ready = (loop for (n . ds) in deps
+                            unless (member n done :test #'string-equal)
+                              when (every (lambda (d) (member d done :test #'string-equal)) ds)
+                                collect n)
+          do (cond ((null ready)
+                    (unless (= (length done) (length names))
+                      (fail 'backend-error "backend ordering is circular: ~{~a~^, ~}"
+                            (set-difference names done :test #'string-equal)))
+                    (return (nreverse result)))
+                   (t (push ready result)
+                      (setf done (append done ready)))))))
+
+;;; The macro belongs to the config language, not to this package.
+(eval-when (:load-toplevel :execute)
+  (import 'defbackend (find-package :shtar-user)))

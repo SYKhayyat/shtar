@@ -1,0 +1,72 @@
+;;;; packages.lisp -- every package, in one place, in dependency order.
+
+(in-package :cl-user)
+
+;;; Errors. Used by everything, depends on nothing.
+(defpackage :shtar.conditions
+  (:use :cl)
+  (:export #:shtar-error #:config-error #:backend-error #:run-error
+           #:error-detail #:error-file #:error-line #:error-where
+           #:fail #:*site*))
+
+;;; Pure text: placeholder expansion and quoting. No I/O at all.
+(defpackage :shtar.template
+  (:use :cl :shtar.conditions)
+  (:export #:expand #:arg-string #:sh-quote #:join-args #:lines #:home-expand #:home))
+
+;;; The statement list: what the config asked for, and nothing else.
+(defpackage :shtar.statement
+  (:use :cl :shtar.conditions)
+  (:export #:stmt #:stmt-p #:make-stmt #:stmt-backend #:stmt-args #:stmt-inverted
+           #:stmt-site #:*statements* #:record #:statements #:clear-statements
+           #:verb-symbol #:define-verb! #:short))
+
+;;; The reader: text in, forms evaluated with a file:line attached.
+(defpackage :shtar.sexp
+  (:use :cl :shtar.conditions)
+  (:export #:slurp #:read-and-eval-file #:*include-stack*))
+
+;;; A backend: one name, one command, and the policies around it.
+(defpackage :shtar.backend
+  (:use :cl :shtar.conditions)
+  (:export #:backend #:backend-name #:backend-check #:backend-apply
+           #:backend-revert #:backend-list #:backend-run
+           #:backend-after #:backend-parallel #:backend-once
+           #:register #:find-backend #:load-backends #:backend-names
+           #:layers #:*backends* #:*backend-dir*))
+
+;;; The only code that touches the operating system.
+(defpackage :shtar.run
+  (:use :cl :shtar.conditions :shtar.template :shtar.statement :shtar.backend)
+  (:export #:run-sh #:command-for #:probe #:enact #:items #:succeeded #:*env*))
+
+;;; Threads.
+(defpackage :shtar.parallel
+  (:use :cl)
+  (:export #:over-groups))
+
+;;; check / sync / emit / prune / adopt, expressed over statements.
+(defpackage :shtar.engine
+  (:use :cl :shtar.conditions :shtar.template :shtar.statement
+        :shtar.backend :shtar.run :shtar.parallel)
+  (:export #:result #:make-result #:result-stmt #:result-state #:result-detail
+           #:check-all #:sync-all #:emit-sh #:prune #:adopt #:*jobs*))
+
+;;; Turning results into lines.
+(defpackage :shtar.report
+  (:use :cl :shtar.template :shtar.statement :shtar.backend :shtar.engine)
+  (:export #:print-results #:summary-line #:changed-count #:failed-count
+           #:unsatisfied))
+
+;;; The command line.
+(defpackage :shtar.cli
+  (:use :cl :shtar.conditions :shtar.statement :shtar.backend
+        :shtar.sexp :shtar.engine :shtar.report)
+  (:export #:main #:main-entry #:arguments))
+
+;;; The config language. Its verbs are interned here at load time, one per
+;;; backend, plus the three builtins. It uses CL, so the config file is Lisp:
+;;; `if`, `dolist`, `mapcar`, `let`, `defun` all work, because it *is* CL.
+(defpackage :shtar-user
+  (:use :cl)
+  (:shadow #:absent #:include))
