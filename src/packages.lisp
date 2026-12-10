@@ -25,7 +25,7 @@
 ;;; The reader: text in, forms evaluated with a file:line attached.
 (defpackage :shtar.sexp
   (:use :cl :shtar.conditions :shtar.statement)
-  (:export #:slurp #:read-and-eval-file #:*include-stack*))
+  (:export #:slurp #:read-and-eval-file #:*include-stack* #:*include-path*))
 
 ;;; A backend: one name, one command, and the policies around it.
 (defpackage :shtar.backend
@@ -49,12 +49,13 @@
   (:use :cl :shtar.conditions :shtar.template :shtar.statement :shtar.backend)
   (:export #:*record-path* #:*record-key* #:recording-p #:statement-key #:entry-key
            #:make-entry #:entry-statement #:record-entries #:save-entries
-           #:orphans #:orphan-statements #:with-record-held #:forget #:claim))
+           #:orphans #:orphan-statements #:with-record-held #:forget #:claim
+           #:record-generations #:*generations*))
 
 ;;; Events, and who hears them. No dependency on the engine, so both can use it.
 (defpackage :shtar.hook
   (:use :cl)
-  (:export #:add-hook #:remove-hook #:run-hooks #:hooks #:hook-names))
+  (:export #:add-hook #:remove-hook #:run-hooks #:ask-hooks #:hooks #:hook-names))
 
 ;;; The output half of emit: formats, and how to add one.
 (defpackage :shtar.render
@@ -76,7 +77,7 @@
         :shtar.backend :shtar.run :shtar.parallel :shtar.hook :shtar.record)
   (:export #:result #:make-result #:result-stmt #:result-state #:result-detail
            #:result-lock
-           #:check-all #:sync-all #:prune #:adopt))
+           #:check-all #:sync-all #:prune #:plan #:adopt))
 
 ;;; Turning results into lines.
 (defpackage :shtar.report

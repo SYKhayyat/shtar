@@ -840,6 +840,7 @@ expect_file "deleting a forgotten line removes nothing" "$home/marks/a"
 run forget mark a
 expect_in   "forgetting twice says there is nothing" "nothing recorded"
 
+if command -v flock >/dev/null; then   # util-linux; macOS has none
 state=$home/.local/state/shtar
 mkdir -p "$state"
 flock "$state/record.sexp.lock" sleep 1.5 &
@@ -853,6 +854,7 @@ expect_no_file "and installs nothing" "$home/marks/b"
 wait "$holder"   # killing flock would leave its sleep holding the lock
 run sync
 expect_code "once it is free, sync runs" 0
+else ok "one writer at a time (skipped: no flock command here)"; fi
 
 cat > "$cfg/backends/base.lisp" <<'LISP'
 (defbackend base
@@ -888,5 +890,85 @@ expect_in   "and says what it means" "claimed mark byhand"
 : > "$cfg/config.lisp"
 run sync
 expect_no_file "a claimed line, deleted, is removed" "$home/marks/byhand"
+
+section
+### :before-sync: the plan, and a veto before anything runs ----------------
+cat > "$cfg/config.lisp" <<'LISP'
+(mark "planned")
+(add-hook :before-sync 'refuse)
+(defun refuse (plan)
+  (format nil "~a statement~:p planned, ~a missing" (length plan)
+          (count :missing plan :key #'result-state)))
+LISP
+run sync
+expect_code "a :before-sync string stops the sync" 3
+expect_in   "and the string says why" "1 statement planned, 1 missing"
+expect_no_file "nothing was installed" "$home/marks/planned"
+
+section
+### lib/: include finds modules; the guard stops a sync that removes too much
+cp -r "$root/lib" "$cfg/"
+cat > "$cfg/config.lisp" <<'LISP'
+(include "guard")
+(setf *guard-limit* 1)
+(mark "a") (mark "b")
+LISP
+run sync
+expect_code "a guarded sync that removes nothing runs" 0
+printf '(include "guard")\n(setf *guard-limit* 1)\n' > "$cfg/config.lisp"
+run sync
+expect_code "removing two past a limit of one is refused" 3
+expect_in   "and the guard says what it would remove" "it would remove 2 things"
+expect_file "nothing was removed" "$home/marks/a"
+out=$(SHTAR_GUARD=off "$SHTAR" sync 2>&1); code=$?
+expect_code "SHTAR_GUARD=off lets one run through" 0
+expect_no_file "and that run removed them" "$home/marks/a"
+mkdir -p "$home/marks"; : > "$home/marks/keep"
+printf '(include "guard")\n(push "mark keep" *protected*)\n(absent (mark "keep"))\n' > "$cfg/config.lisp"
+run sync
+expect_in   "a protected removal is refused at any count" "which *protected* names"
+expect_file "and kept" "$home/marks/keep"
+printf '(include "nonesuch")\n' > "$cfg/config.lisp"
+run check
+expect_code "an include found nowhere is a config error" 2
+
+section
+### the record keeps earlier generations; history and rollback are a module
+cp -r "$root/lib" "$cfg/"
+state=$home/.local/state/shtar
+printf '(include "history")\n(mark "a")\n' > "$cfg/config.lisp"
+run sync
+printf '(include "history")\n(mark "a")\n(mark "b")\n' > "$cfg/config.lisp"
+run sync
+expect_file "a changed record keeps the one before" "$state/record.sexp.1"
+run sync
+expect_no_file "a sync that changes nothing writes nothing" "$state/record.sexp.2"
+run history
+expect_in   "history says what the last change added" "now: +mark b"
+run rollback 1
+expect_code "rollback runs" 0
+expect_no_file "rollback 1 removes what the last change added" "$home/marks/b"
+expect_file "and keeps what was there before it" "$home/marks/a"
+run rollback 9
+expect_in   "a generation not kept is named" "no record 9 kept"
+run sync
+expect_file "the file wins at the next sync" "$home/marks/b"
+
+section
+### edit: add and drop change the file, then sync --------------------------
+cp -r "$root/lib" "$cfg/"
+printf '(include "edit")\n' > "$cfg/config.lisp"
+run add mark c
+expect_code "add runs" 0
+expect_file_in "add appends the statement to the file" "$cfg/config.lisp" '(mark "c")'
+expect_file "and syncs it" "$home/marks/c"
+run add mark c
+expect_in   "adding it again says so" "is already in"
+run drop mark c
+expect_code "drop runs" 0
+if grep -qF '(mark "c")' "$cfg/config.lisp"; then bad "drop deletes the line"; else ok "drop deletes the line"; fi
+expect_no_file "and the sync removes it" "$home/marks/c"
+run drop mark zz
+expect_in   "dropping a line that is not there says so" "no line"
 
 summary

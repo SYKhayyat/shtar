@@ -1,11 +1,15 @@
 SBCL ?= sbcl
 SBFLAGS = --noinform --non-interactive --disable-debugger
 
-.PHONY: all test unit e2e image clean
+.PHONY: all test unit e2e budget image clean
 
 all: test
 
-test: unit e2e
+test: unit e2e budget
+
+# The core stays small: a feature that does not fit is a module in lib/.
+budget:
+	@n=$$(cat src/*.lisp | wc -l); echo "src/: $$n lines (budget 2000)"; [ $$n -le 2000 ]
 
 unit:
 	$(SBCL) $(SBFLAGS) --load test/template-test.lisp

@@ -265,6 +265,9 @@ failure changes nothing: what is not known is not forgotten."
   (with-record-held (sync-all-held statements prune)))
 
 (defun sync-all-held (statements prune)
+  (when (hooks :before-sync)
+    (let ((reason (ask-hooks :before-sync (plan statements prune))))
+      (when reason (fail 'run-error "sync stopped before changing anything: ~a" reason))))
   (let* ((recording (recording-p))
          (entries (and recording (record-entries)))
          (table (and recording (entry-table entries)))
@@ -287,29 +290,34 @@ failure changes nothing: what is not known is not forgotten."
         for args = (stmt-args (cdr pair))
         when args collect (arg-string (first args))))
 
+(defun prune-candidates (statements)
+  "What a :list backend provides and the config no longer declares, as statements
+that would remove it. Only backends that can both list and revert take part."
+  (loop for group in (groups-of (indexed statements))
+        for name = (car group)
+        for backend = (find-backend name)
+        when (and (or (backend-list backend) (backend-lisp backend))
+                  (or (backend-revert backend) (backend-run backend) (backend-lisp backend))
+                  (not (backend-parallel backend)))
+          append (let ((declared (declared-items (cdr group))))
+                   (loop for item in (items backend)
+                         unless (member item declared :test #'string=)
+                           collect (make-stmt name (list item) t nil)))))
+
 (defun prune (statements)
-  "Remove what a :list backend provides and the config no longer declares.
-Only backends that can both list and revert take part."
-  (let ((out '()))
-    (dolist (group (groups-of (indexed statements)))
-      (let* ((name (car group))
-             (backend (find-backend name)))
-        (when (and (or (backend-list backend) (backend-lisp backend))
-                   (or (backend-revert backend) (backend-run backend)
-                       (backend-lisp backend))
-                   (not (backend-parallel backend)))
-          (let ((declared (declared-items (cdr group)))
-                (present (items backend)))
-            (dolist (item present)
-              (unless (member item declared :test #'string=)
-                (let ((*site* nil)
-                      (synthetic (make-stmt name (list item) t nil)))
+  "Remove what a :list backend provides and the config no longer declares."
+  (loop for synthetic in (prune-candidates statements)
+        collect (let ((*site* nil))
                   (multiple-value-bind (state detail) (enact synthetic)
-                    (push (make-result synthetic
-                                       (if (eq state :changed) :pruned state)
-                                       detail)
-                          out)))))))))
-    (nreverse out)))
+                    (make-result synthetic (if (eq state :changed) :pruned state) detail)))))
+
+(defun plan (statements &optional prune)
+  "What a sync would do, done to nothing: CHECK, plus what --prune would remove
+as :orphan. A removal is an :orphan, or :missing on an inverted statement."
+  (append (check-all statements)
+          (when prune
+            (mapcar (lambda (s) (make-result s :orphan "not in the file; --prune will remove it"))
+                    (prune-candidates statements)))))
 
 ;;; --- adopt ---------------------------------------------------------------
 

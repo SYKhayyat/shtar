@@ -29,6 +29,8 @@ options
                      $XDG_CONFIG_HOME/shtar, then ~/.config/shtar)
   --backend-dir PATH backends directory, or several separated by a colon
                      (default <dir>/backends); later ones shadow earlier
+  --lib-dir PATH     where (include \"name\") looks after the including file's
+                     own directory (default <dir>/lib); colon separated too
   --prune            sync only: remove everything a :list backend has and the file
                      does not declare -- including what shtar never installed
   --record PATH      where shtar remembers what it installed (default
@@ -86,6 +88,8 @@ saved image (argv = shtar check ...) and the script wrapper (sbcl run.lisp ...).
                   (setf (getf options :dir) (value argument)))
                  ((string= argument "--backend-dir")
                   (setf (getf options :backend-dir) (value argument)))
+                 ((string= argument "--lib-dir")
+                  (setf (getf options :lib-dir) (value argument)))
                  ((string= argument "--prune") (setf (getf options :prune) t))
                  ((string= argument "--record")
                   (setf (getf options :record) (value argument)))
@@ -119,6 +123,14 @@ saved image (argv = shtar check ...) and the script wrapper (sbcl run.lisp ...).
   (or (getf options :backend-dir)
       (format nil "~a/backends" (shtar-directory options))))
 
+(defun lib-directory (options)
+  (or (getf options :lib-dir)
+      (format nil "~a/lib" (shtar-directory options))))
+
+(defun config-path ()
+  "The config file being run, as an absolute path; NIL for standard input."
+  *record-key*)
+
 (defun record-file (options)
   "Machine state, so never in the config directory: that one is meant for git,
 and what one machine installed is not a fact about another."
@@ -141,7 +153,9 @@ its own environment instead of re-deriving them."
         (list (format nil "SHTAR_DIR=~a" (shtar-directory options))
               (format nil "SHTAR_BACKEND_DIR=~a" (backend-directory options)))
         *record-path* (unless (getf options :no-record) (record-file options))
-        *record-key* (config-identity options))
+        *record-key* (config-identity options)
+        *include-path* (mapcar #'shtar.backend::as-directory
+                               (shtar.backend::split-path (lib-directory options))))
   (values))
 
 (defun read-configuration (options)
@@ -214,7 +228,8 @@ wrong' from `the machine refused' from `shtar itself broke'."
 (eval-when (:load-toplevel :execute)
   (let ((package (find-package :shtar-user)))
     (dolist (symbol (list 'shtar.engine:check-all 'shtar.engine:sync-all
-                          'shtar.engine:prune
+                          'shtar.engine:prune 'shtar.engine:plan 'config-path
+                          'shtar.report:print-results 'shtar.report:summary-line
                           'shtar.engine:result-state 'shtar.engine:result-detail
                           'shtar.run:items
                           'shtar.backend:find-backend 'shtar.backend:backend-names))

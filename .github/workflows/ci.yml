@@ -1,0 +1,37 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  unix:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y sbcl
+        if: runner.os == 'Linux'
+      - run: brew install sbcl
+        if: runner.os == 'macOS'
+      - run: make test
+      - run: make image && ./shtar-core --end-runtime-options --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shtar-${{ runner.os }}-${{ runner.arch }}
+          path: shtar-core
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash          # Git's sh: shtar's templates are shell there too
+    steps:
+      - uses: actions/checkout@v4
+      - run: choco install sbcl -y --no-progress
+        shell: pwsh
+      - run: |
+          export PATH="/c/Program Files/Steel Bank Common Lisp:$PATH"
+          sbcl --noinform --non-interactive --load run-image.lisp
+          ./shtar-core.exe --end-runtime-options --version || ./shtar-core --end-runtime-options --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shtar-Windows-X64
+          path: shtar-core*

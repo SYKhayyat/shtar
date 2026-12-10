@@ -1,4 +1,4 @@
-;;;; verbs.lisp -- the three builtins of the config language.
+;;;; verbs.lisp -- the builtins of the config language.
 ;;;;
 ;;;; Everything else a config can call is a backend, defined in backends/*.lisp
 ;;;; and interned into this same package. These three are the only words the
@@ -20,15 +20,19 @@ is only ever asked `check' and `revert' instead of `check' and `apply'."
   statement)
 
 (defun include (path)
-  "Read another file here, relative to the file that says INCLUDE.
-Not DEFUN, not LOAD: the included file contributes statements to the same run."
+  "Read another file here, relative to the file that says INCLUDE, else from the
+--lib-dir directories. Not LOAD: the included file adds statements to this run."
   (let* ((expanded (shtar.template:home-expand
                     (if (stringp path) path (princ-to-string path))))
          (relative (pathname expanded))
          (full (if (pathname-type relative)
                    relative
                    (make-pathname :defaults relative :type "lisp"))))
-    (shtar.sexp:read-and-eval-file (merge-pathnames full (site-directory)))))
+    (shtar.sexp:read-and-eval-file
+     (or (probe-file (merge-pathnames full (site-directory)))
+         (some (lambda (dir) (probe-file (merge-pathnames full dir)))
+               (reverse shtar.sexp:*include-path*))
+         (merge-pathnames full (site-directory))))))
 
 (defun site-directory ()
   "The directory of the file being read, so includes resolve beside it."

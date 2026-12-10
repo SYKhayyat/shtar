@@ -11,20 +11,23 @@ SHTAR_BACKEND_DIR. A backend should not have to guess where it lives.")
 backend sees it as $SHTAR_LOCK; a :lisp backend reads *LOCK*. Honoring it -- to
 reinstall the version that was there -- is the backend's choice, not the tool's.")
 
+(defparameter *shell* #-win32 "/bin/sh" #+win32 "sh"
+  "Templates are shell. On Windows that is the sh on PATH, from Git or MSYS2.")
+
 (defun environment ()
   (append (sb-ext:posix-environ) *env*
           (when *lock* (list (format nil "SHTAR_LOCK=~a" *lock*)))))
 
 (defun run-sh (command)
-  "Run COMMAND through /bin/sh. Returns (values output exit-code), output
+  "Run COMMAND through *SHELL*. Returns (values output exit-code), output
 holding both streams in the order they were written."
   (let ((code -1)
         (text ""))
     (setf text
           (with-output-to-string (out)
             (let ((process (sb-ext:run-program
-                            "/bin/sh" (list "-c" (format nil "{ ~a ; }" command))
-                            :output out :error out :wait t :search nil
+                            *shell* (list "-c" (format nil "{ ~a ; }" command))
+                            :output out :error out :wait t :search #+win32 t #-win32 nil
                             :environment (environment))))
               (setf code (or (sb-ext:process-exit-code process) -1)))))
     (values (string-trim '(#\Newline #\Space) text) code)))
@@ -106,8 +109,8 @@ and the whole thing stays debuggable from one stack."
                      (round (* seconds internal-time-units-per-second))))
         (timed-out nil))
     (let ((process (sb-ext:run-program
-                    "/bin/sh" (list "-c" (format nil "{ ~a ; }" command))
-                    :output out :error out :wait nil :search nil
+                    *shell* (list "-c" (format nil "{ ~a ; }" command))
+                    :output out :error out :wait nil :search #+win32 t #-win32 nil
                     :environment (environment))))
       (loop
         (unless (sb-ext:process-alive-p process) (return))

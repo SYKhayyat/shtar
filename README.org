@@ -147,9 +147,16 @@ becomes shtar's to remove. `adopt` prints statements and claims nothing;
 claiming what it found is your call, and a loop in your config. Orphans are removed in reverse `:after` order -- a cargo package before
 the toolchain it needs.
 
+Every change to the record keeps the one before it beside it, as
+`record.sexp.1` (newest) to `record.sexp.5`; a sync that changes nothing writes
+nothing. `(record-entries 2)` reads two changes back and `(record-generations)`
+lists what is kept. What to do with them -- a history, a rollback -- is a module.
+
 Only one `sync` changes the record at a time: a second one, say from a timer,
 stops with exit 3 rather than writing over the first one's entries. The lock is
-`flock` on `record.sexp.lock`, so a crashed run never leaves it behind.
+`flock` on `record.sexp.lock`, so a crashed run never leaves it behind. Windows
+has no `flock`, so there the lock file existing is the lock, and a crashed run
+can leave it for you to delete; the message says so.
 
 ** Locks are a key, not a feature
 
@@ -198,7 +205,8 @@ shtar ANY-OTHER-WORD   # a function your config defines
 
 Options: `--config PATH` (`-` reads standard input), `--dir PATH`,
 `--backend-dir PATH` (a colon separated search path; later directories shadow
-earlier ones), `--prune`, `--record PATH`, `--no-record`.
+earlier ones), `--lib-dir PATH` (the same, for `include`; default `<dir>/lib`),
+`--prune`, `--record PATH`, `--no-record`.
 
 Exit codes: `0` fine, `1` something unsatisfied or failed, `2` your file or a
 backend is wrong, `3` the machine refused, `4` shtar broke.
@@ -304,6 +312,13 @@ separate mechanism from a policy:
 | `:statement-failed` | an apply failed | statement, the reason |
 | `:sync-finished` | the run ended, whatever happened | the result list |
 
+| `:before-sync` | before a sync changes anything | the plan |
+
+`:before-sync` is the one event whose answer is read: the plan is `(plan
+statements)` -- what `check` would say, plus what `--prune` would remove as
+`:orphan` -- and a function that returns a string stops the sync (exit 3) with
+that string as the reason. One that errors stops it too.
+
 #+begin_src lisp
 (add-hook :statement-failed 'shout)
 (defun shout (statement detail)
@@ -323,12 +338,32 @@ Backends: `find-backend`, `backend-names`, `items`.
 
 Text: `arg-string`, `home`, `join-args`, `lines`, `json-string`.
 
-Results: `check-all`, `sync-all`, `prune`, `result-backend`, `result-args`,
-`result-inverted`, `result-state`, `result-detail`, `result-lock`.
+Results: `check-all`, `sync-all`, `prune`, `plan`, `result-backend`, `result-args`,
+`result-inverted`, `result-state`, `result-detail`, `result-lock`,
+`print-results`, `summary-line`.
 
-Record: `record-entries`, and `*lock*` inside a `:lisp` backend.
+Record: `record-entries` (of a generation, optionally), `record-generations`,
+`forget`, `claim`, and `*lock*` inside a `:lisp` backend.
+
+Files: `config-path`, the config being run.
 
 Hooks: `add-hook`, `hooks`, `hook-names`.
+
+* Modules: what the tool does not do, written once
+
+`(include "name")` reads `name.lisp` beside the including file, or else from
+`--lib-dir`. A module uses only the vocabulary above -- nothing the config
+could not write itself -- and ships in `lib/`. Copy it into `<dir>/lib`, or
+point `--lib-dir` at it.
+
+| module | what it adds |
+|--------+--------------|
+| `guard` | a sync that would remove more than `*guard-limit*` things (10), or anything in `*protected*`, stops first. `SHTAR_GUARD=off` lets one run through |
+| `history` | `shtar history`: what each kept record added and removed. `shtar rollback N`: make the machine hold what shtar had installed N changes ago; the next sync puts the file's view back |
+| `edit` | `shtar add apt ripgrep` appends `(apt "ripgrep")` and syncs; `shtar drop apt ripgrep` deletes that exact line and syncs, which removes it |
+
+If a module needs something the vocabulary does not give, the vocabulary grows
+by a primitive; the module does not reach inside.
 
 * Parallelism
 
@@ -340,8 +375,8 @@ order.
 
 * What it does not do
 
-One state file -- the record -- and nothing else: no confirmation prompts, no dry-run flag (that is
-`emit`), no rollback, no transactions, no dependency graph between statements, no
+One state file -- the record and its earlier copies -- and nothing else: no confirmation prompts, no dry-run flag (that is
+`emit`), no rollback in the tool (it is a module), no transactions, no dependency graph between statements, no
 profiles, no per-user scoping, no `--jobs`, no json/batch/timeout flags. `sync`
 runs backends as you, and a wrong template runs the wrong thing. Everything that
 is not a statement is somebody else's job -- usually yours, six lines of config.
@@ -364,17 +399,22 @@ is not a statement is somebody else's job -- usually yours, six lines of config.
 | `src/report.lisp`     | the `[ ok ]` lines and the summary                      |
 | `src/render.lisp`     | emit: the `sh` and `sexp` renderers, and `defrenderer`   |
 | `src/cli.lisp`        | arguments, paths, exit codes, commands by name           |
-| `backends/*.lisp`     | example backends: apt cargo github symlink dir file service pipe |
+| `backends/*.lisp`     | backends: apt pacman brew flatpak npm pipx cargo github gsettings symlink dir file service pipe |
+| `lib/*.lisp`          | modules: guard, history, edit                             |
 | `example/config.lisp` | a config that uses them                                 |
 
 * Build and test
 
 #+begin_src sh
 ./shtar check --dir . --config example/config.lisp   # development, via sbcl
-make test                                            # unit + end to end
+make test                                            # unit, end to end, and src/ under 2000 lines
 make image                                           # ./shtar-core, no ASDF at startup
 ./shtar-core --end-runtime-options check             # 7 ms, not 900 ms
 #+end_src
+
+CI builds the image on Linux, macOS and Windows. On Windows the templates run
+through the `sh` on `PATH` (Git's or MSYS2's), so backends written for a Unix
+shell stay shell.
 
 The end-to-end suite uses fake backends in a throwaway `$HOME`: nothing outside
 the temporary directory is touched and no root is needed.
