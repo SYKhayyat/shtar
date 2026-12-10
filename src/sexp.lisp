@@ -6,6 +6,14 @@
   "Files being read, innermost newest. Used for messages and cycle detection.")
 
 (defun slurp (path)
+  "The whole file. \"-\" means standard input, so a emitted config can be piped
+back in: shtar emit sexp | shtar check --config -"
+  (when (and (stringp path) (string= path "-"))
+    (return-from slurp
+      (with-output-to-string (out)
+        (loop for line = (read-line *standard-input* nil nil)
+              while line
+              do (write-line line out)))))
   (handler-case
       (with-open-file (in path :external-format :utf-8)
         (let ((s (make-string (file-length in))))

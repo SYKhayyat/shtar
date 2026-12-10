@@ -103,6 +103,38 @@ Options: `--config PATH`, `--dir PATH`, `--backend-dir PATH`, `--jobs N`.
 Exit codes: `0` fine, `1` something unsatisfied or failed, `2` your file or a
 backend is wrong, `3` the machine refused, `4` shtar broke.
 
+* Every surface is a registry
+
+Four things are extension points, and each is a name looked up at run time, not a
+case in the code:
+
+| what | you add | how |
+|------+--------+-----|
+| a *verb* | a backend | a file in the backend directory, or anywhere on the search path |
+| an *output* | a renderer | `(defrenderer NAME (statements) ...)`, then `shtar emit NAME` |
+| a *report* | a reporter | `(defreporter NAME (results stream) ...)`, then `shtar check --format NAME` |
+| a *command* | a function | `(defun NAME (&rest args) ...)`, then `shtar NAME arg...` |
+
+The last one is the M-x of the program: the config file is evaluated before any
+verb runs, so anything you define there is callable from the command line, gets
+the rest of the command line as strings, and has a string it returns printed.
+That is why there is nothing to wait for: if the tool cannot do something, you
+write it in the config.
+
+#+begin_src lisp
+(defun unpushed ()
+  (format nil "~a statement~:p declared" (length (statements))))
+#+end_src
+
+```
+$ shtar unpushed
+6 statements declared
+```
+
+Backends are also a search path, colon separated, later directories shadowing
+earlier ones -- so your own `~/.config/shtar/backends` can replace a shipped
+backend by defining the same name.
+
 * Renderers: emit is open the same way backends are
 
 A renderer is a function of the statement list. Three ship -- `sh`, `sexp`,

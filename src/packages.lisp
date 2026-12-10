@@ -12,7 +12,8 @@
 ;;; Pure text: placeholder expansion and quoting. No I/O at all.
 (defpackage :shtar.template
   (:use :cl :shtar.conditions)
-  (:export #:expand #:arg-string #:sh-quote #:join-args #:lines #:home-expand #:home))
+  (:export #:expand #:arg-string #:sh-quote #:join-args #:lines #:home-expand
+           #:home #:json-string))
 
 ;;; The statement list: what the config asked for, and nothing else.
 (defpackage :shtar.statement
@@ -44,6 +45,7 @@
 (defpackage :shtar.render
   (:use :cl :shtar.conditions :shtar.template :shtar.statement :shtar.backend :shtar.run)
   (:export #:emit #:defrenderer #:register-renderer #:renderer #:renderer-names
+           #:statements
            #:statement-backend #:statement-args #:statement-inverted #:statement-site
            #:statement-action #:statement-check #:statement-command))
 
@@ -61,8 +63,11 @@
 
 ;;; Turning results into lines.
 (defpackage :shtar.report
-  (:use :cl :shtar.template :shtar.statement :shtar.backend :shtar.engine)
-  (:export #:print-results #:summary-line #:failed-count #:unsatisfied))
+  (:use :cl :shtar.conditions :shtar.template :shtar.statement :shtar.backend
+        :shtar.engine)
+  (:export #:print-results #:summary-line #:failed-count #:unsatisfied
+           #:report #:defreporter #:register-reporter #:reporter #:reporter-names
+           #:result-backend #:result-args #:result-inverted))
 
 ;;; The command line.
 (defpackage :shtar.cli

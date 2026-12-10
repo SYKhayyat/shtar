@@ -73,3 +73,16 @@ a number is printed. Anything else is a mistake in the config."
             unless (zerop (length trimmed))
               do (push trimmed out)))
     (nreverse out)))
+
+(defun json-string (text)
+  "TEXT as a JSON string literal. Escapes what must be escaped and nothing else."
+  (with-output-to-string (out)
+    (princ #\" out)
+    (loop for char across (princ-to-string text)
+          do (case char
+               (#\" (princ "\\\"" out))
+               (#\\ (princ "\\\\" out))
+               (#\Newline (princ "\\n" out))
+               (#\Tab (princ "\\t" out))
+               (t (princ char out))))
+    (princ #\" out)))

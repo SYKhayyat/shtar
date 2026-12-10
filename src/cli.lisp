@@ -14,13 +14,17 @@ verbs
                      or any format a config defines with DEFRENDERER
   adopt BACKEND      print statements for what BACKEND already provides
   backends           list the backends it found
+  ANY OTHER WORD     a function your config defines, called with the remaining
+                     arguments as strings; a string it returns is printed
 
 options
-  --config PATH      config file (default <dir>/config.lisp)
+  --config PATH      config file (default <dir>/config.lisp); a single dash reads stdin
   --dir PATH         the shtar directory (default $SHTAR_DIR, then
                      $XDG_CONFIG_HOME/shtar, then ~/.config/shtar)
-  --backend-dir PATH backends directory (default <dir>/backends)
+  --backend-dir PATH backends directory, or several separated by a colon
+                     (default <dir>/backends); later ones shadow earlier
   --jobs N           cap concurrent backend threads
+  --format NAME      check/sync output: human (default), json, or a DEFREPORTER
   --prune            sync only: remove what a :list backend has and the file does not
   --help, --version
 
@@ -54,7 +58,7 @@ saved image (argv = shtar check ...) and the script wrapper (sbcl run.lisp ...).
     n))
 
 (defun parse (argv)
-  (let ((verb nil) (options '()))
+  (let ((verb nil) (options '()) (positional '()))
     (flet ((value (option)
              ;; POP on the closed-over ARGV. A separate function would rebind its
              ;; own parameter and leave the value to be read as a positional.
@@ -78,9 +82,14 @@ saved image (argv = shtar check ...) and the script wrapper (sbcl run.lisp ...).
                   (setf verb (intern (string-upcase argument) :keyword)))
                  ;; emit and adopt take a word; being explicit in the transcript
                  ;; beats accepting anything
-                 ((member verb '(:emit :adopt))
-                  (setf (getf options :argument) argument))
+                 ((string= argument "--format")
+                  (setf (getf options :format) (value argument)))
+                 ((not (search "--" argument))
+                  (if verb
+                      (push argument positional)
+                      (setf verb (intern (string-upcase argument) :keyword))))
                  (t (fail 'config-error "unexpected argument ~s (try --help)" argument))))
+      (setf (getf options :positional) (nreverse positional))
       (values verb options))))
 
 (defun shtar-directory (options)
@@ -125,23 +134,40 @@ runs nothing, so this is safe in every verb."
                         (format t "~{~a~%~}" (backend-names))
                         0))
       (:emit (princ (emit (read-configuration options)
-                          (or (getf options :argument) "sh")))
+                          (or (first (getf options :positional)) "sh")))
              0)
-      (:adopt (let ((name (or (getf options :argument)
+      (:adopt (let ((name (or (first (getf options :positional))
                               (fail 'config-error "adopt needs a backend name"))))
                 (load-backends (backend-directory options))
                 (princ (adopt name))
                 0))
-      (:check (let ((results (check-all (read-configuration options))))
-                (print-results results)
-                (summary-line results)
+      (:check (let* ((results (check-all (read-configuration options)))
+                     (format-name (or (getf options :format) "human")))
+                (report results format-name)
                 (if (unsatisfied results) 1 0)))
-      (:sync (let ((results (sync-all (read-configuration options)
-                                      :prune (getf options :prune))))
-               (print-results results)
-               (summary-line results)
+      (:sync (let* ((results (sync-all (read-configuration options)
+                                       :prune (getf options :prune)))
+                    (format-name (or (getf options :format) "human")))
+               (report results format-name)
                (if (plusp (failed-count results)) 1 0)))
-      (t (format *error-output* "shtar: unknown verb ~(~a~) (try --help)~%" verb) 2))))
+      (t (config-command verb options)))))
+
+(defun config-command (verb options)
+  "Any word that is not a shtar verb is a function from the config file, called
+with the rest of the command line as strings. The M-x of this program: if you can
+write it in the config, you can run it by name, and what it returns is printed."
+  (read-configuration options)
+  (let* ((name (symbol-name verb))
+         (symbol (find-symbol name :shtar-user)))
+    (cond
+      ((and symbol (fboundp symbol) (not (member symbol '(nil))))
+       (let ((result (apply (symbol-function symbol) (getf options :positional))))
+         (when (stringp result) (princ result) (terpri))
+         0))
+      (t (format *error-output*
+                 "shtar: ~(~a~) is not a shtar verb, and the config defines no function by that name. Try --help.~%"
+                 name)
+         2))))
 
 (defun main (argv)
   "Every failure mode gets its own exit code, so a caller can tell `your config is

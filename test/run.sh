@@ -434,6 +434,59 @@ run emit nope
 expect_code "an unknown format is refused" 2
 expect_in   "and the error lists what exists" "sh"
 
+### the rest of the surface is open too -----------------------------------
+
+cat > "$cfg/config.lisp" <<'LISP'
+(mark "seven")
+
+(defun report-paths (&optional (prefix "path"))
+  (format nil "~a: ~{~a~^, ~}" prefix
+          (mapcar (lambda (s) (statement-backend s)) (statements))))
+
+(defreporter tally (results stream)
+  (format stream "~a ok / ~a missing~%"
+          (count :ok results :key #'result-state)
+          (count :missing results :key #'result-state)))
+LISP
+
+run report-paths
+expect_code "a function from the config is callable by name" 0
+expect_in   "and its string is printed" "path: mark"
+run report-paths "verbs"
+expect_in   "and it is given the rest of the command line" "verbs: mark"
+run no-such-function
+expect_code "a word that is neither a verb nor a function is refused" 2
+expect_in   "and says which" "defines no function by that name"
+
+run check --format json
+expect_code "check --format json (exit 1: the statement is still missing)" 1
+expect_in   "check json has results" '"results":'
+expect_in   "check json has counts" '"counts":'
+run check --format tally
+expect_code "a reporter defined in the config is callable" 1
+expect_in   "and produces its own shape" "0 ok / 1 missing"
+run check --format nope
+expect_code "an unknown report format is refused" 2
+expect_in   "and lists what exists" "human"
+
+# a second backend directory shadows the first
+mkdir -p "$tmp/shadow"
+cat > "$tmp/shadow/mark.lisp" <<'LISP'
+(defbackend mark
+  :check  "test -f \"$HOME/shadow/{1}\""
+  :apply  "mkdir -p \"$HOME/shadow\" && : > \"$HOME/shadow/{1}\"")
+LISP
+run sync --backend-dir "$cfg/backends:$tmp/shadow"
+expect_code "a search path syncs" 0
+expect_file "the later backend directory won" "$home/shadow/seven"
+
+# a config that came in on standard input
+printf '(mark "fromstdin")\n' > "$tmp/piped.lisp"
+out=$(cat "$tmp/piped.lisp" | "$shtar" check --config - 2>&1)
+code=$?
+expect_code "a config can be read from stdin" 1
+expect_in   "and it is read" "fromstdin"
+
 ### summary ---------------------------------------------------------------
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"

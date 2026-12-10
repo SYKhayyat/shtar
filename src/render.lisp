@@ -138,18 +138,6 @@ what sync does with it."
 
 ;;; --- json: for a program that does not speak Lisp -------------------------
 
-(defun json-string (text)
-  (with-output-to-string (out)
-    (princ #\" out)
-    (loop for char across text
-          do (case char
-               (#\" (princ "\\\"" out))
-               (#\\ (princ "\\\\" out))
-               (#\Newline (princ "\\n" out))
-               (#\Tab (princ "\\t" out))
-               (t (princ char out))))
-    (princ #\" out)))
-
 (defun json-boolean (value) (if value "true" "false"))
 
 (register-renderer
@@ -174,7 +162,7 @@ what sync does with it."
 
 (eval-when (:load-toplevel :execute)
   (let ((package (find-package :shtar-user)))
-    (dolist (symbol '(defrenderer statement-backend statement-args
+    (dolist (symbol '(defrenderer statements statement-backend statement-args
                       statement-inverted statement-site statement-check
                       statement-action statement-command))
       (import symbol package))))

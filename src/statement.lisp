@@ -20,7 +20,9 @@
     (push st *statements*)
     st))
 
-(defun statements () (reverse *statements*))
+(defun statements ()
+  "The statements read so far, in file order. Available in the config file."
+  (reverse *statements*))
 (defun clear-statements () (setf *statements* '()))
 
 (defun short (x &optional (n 80))

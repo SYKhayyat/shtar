@@ -24,13 +24,19 @@
   once)                        ; one call for all of its statements, batch style
 
 (defvar *backends* (make-hash-table :test 'equal))
+(defvar *backend-origin* (make-hash-table :test 'equal)
+  "Backend name -> the file that defined it, so a shadow can be told from a
+mistake: a second definition in the *same* file is an error, one further along
+the search path replaces what it shadows.")
 (defvar *backend-dir* nil)
 
 (defun register (name &key check apply revert list run after parallel once)
   "Add a backend and make it callable in the config file."
   (let ((key (string-downcase (string name))))
-    (when (gethash key *backends*)
-      (fail 'backend-error "backend ~s is defined twice" key))
+    (let ((previous (gethash key *backends*)))
+      (when (and previous
+                 (equal (gethash key *backend-origin*) (car shtar.conditions:*site*)))
+        (fail 'backend-error "backend ~s is defined twice in one file" key)))
     ;; Two policies that contradict each other: :parallel splits the group into
     ;; one thread per statement, and :once exists to make the group one call.
     (when (and parallel once)
@@ -38,7 +44,8 @@
     (setf (gethash key *backends*)
           (make-backend :name key :check check :apply apply :revert revert
                         :list list :run run :after after
-                        :parallel parallel :once once))
+                        :parallel parallel :once once)
+          (gethash key *backend-origin*) (car shtar.conditions:*site*))
     (shtar.statement:define-verb! name)
     key))
 
@@ -76,17 +83,32 @@ function. Use ~ or a variable in the *config*, not here."
                        :directory (append (or (pathname-directory path) '(:relative))
                                           (list (pathname-name path)))))))
 
-(defun load-backends (directory)
-  "Read every backends/*.lisp under DIRECTORY. Their DEFBACKEND forms are the
-whole vocabulary of the tool."
-  (setf *backend-dir* (princ-to-string directory))
-  (clrhash *backends*)
-  (dolist (file (sort (directory (merge-pathnames "*.lisp" (as-directory directory)))
-                      #'string< :key #'princ-to-string))
-    (shtar.sexp:read-and-eval-file file))
+(defun split-path (thing)
+  "A directory, or a colon separated list of them, as a list."
+  (if (listp thing)
+      thing
+      (loop with start = 0
+            for colon = (position #\: (princ-to-string thing) :start start)
+            collect (subseq (princ-to-string thing) start colon)
+            while colon
+            do (setf start (1+ colon)))))
+
+(defun load-backends (directories)
+  "Read every backends/*.lisp along DIRECTORIES, in order.
+
+Later directories win, which is the Emacs load-path rule and what makes a
+user's own backends shadow the shipped ones."
+  (let ((dirs (split-path directories)))
+    (setf *backend-dir* (format nil "~{~a~^:~}" dirs))
+    (clrhash *backends*)
+    (clrhash *backend-origin*)
+    (dolist (dir dirs)
+      (dolist (file (sort (directory (merge-pathnames "*.lisp" (as-directory dir)))
+                          #'string< :key #'princ-to-string))
+        (shtar.sexp:read-and-eval-file file))))
   (when (zerop (hash-table-count *backends*))
     (fail 'backend-error
-          "no backends in ~a -- a config can say nothing without one" directory))
+          "no backends in ~a -- a config can say nothing without one" *backend-dir*))
   (backend-names))
 
 (defun layers (names)
