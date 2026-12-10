@@ -402,11 +402,12 @@ run emit sh
 expect_code "emit sh" 0
 expect_in   "emit sh guards the apply" "if ! {"
 
-run emit sexp
+"$shtar" emit sexp > "$tmp/roundtrip.lisp" 2>/dev/null
+code=$?
+out=$(cat "$tmp/roundtrip.lisp")
 expect_code "emit sexp" 0
 expect_in   "emit sexp writes a config form" '(mark "five")'
 expect_in   "emit sexp keeps the inversion" "(absent (mark"
-printf '%s' "$out" > "$tmp/roundtrip.lisp"
 run check --config "$tmp/roundtrip.lisp"
 expect_code "the emitted sexp reads back as the same config" 1
 n=$(printf '%s' "$out" | grep -c "^\[" || true)
@@ -582,6 +583,105 @@ expect_file_in "the end hook saw the results" "$home/events.log" "finished: 2 re
 run list-hooks
 expect_code "the hook names are visible from the config" 0
 expect_in   "and they are the ones attached" "statement-changed"
+
+### a backend that is a Lisp function -------------------------------------
+
+cat > "$cfg/backends/note.lisp" <<'LISP'
+(defbackend note
+  :lisp (lambda (action args)
+          (let ((path (merge-pathnames
+                       (concatenate 'string "notes/" (arg-string (cl:first args)))
+                       (concatenate 'string (home) "/"))))
+            (ecase action
+              (:check  (and (probe-file path) t))
+              (:apply  (ensure-directories-exist path)
+                       (with-open-file (s path :direction :output :if-exists :supersede)
+                         (format s "~a~%" (cl:first args)))
+                       t)
+              (:revert (ignore-errors (delete-file path)) t)
+              (:list   (mapcar (lambda (p) (pathname-name p))
+                               (directory (merge-pathnames
+                                           "notes/*.*"
+                                           (concatenate 'string (home) "/")))))))))
+LISP
+cat > "$cfg/config.lisp" <<'LISP'
+(note "alpha")
+(note "beta")
+LISP
+
+run check
+expect_code "a Lisp backend probes" 1
+run sync
+expect_code "a Lisp backend applies" 0
+expect_file "it made the first thing" "$home/notes/alpha"
+expect_file "and the second" "$home/notes/beta"
+run check
+expect_code "and it is idempotent" 0
+
+# The point of this tier: no process per statement. Run the same sync with an
+# empty PATH, where no shell command can run at all.
+interpreter=$(command -v sbcl)
+out=$(PATH=/nonexistent "$interpreter" --noinform --non-interactive --disable-debugger \
+          --load "$root/run.lisp" -- check 2>&1)
+code=$?
+expect_code "a Lisp backend needs no shell to probe" 0
+expect_in   "and reports ok" "[ ok ]"
+
+printf '(dir "%s/should-fail")\n' "$home" > "$cfg/config.lisp"
+out=$(PATH=/nonexistent "$interpreter" --noinform --non-interactive --disable-debugger \
+          --load "$root/run.lisp" -- sync --backend-dir "$root/backends" 2>&1)
+code=$?
+expect_code "a command backend still needs a shell, and says so" 1
+expect_in   "and the failure is the missing command" "not found"
+
+cat > "$cfg/config.lisp" <<'LISP'
+(note "alpha")
+(note "beta")
+LISP
+run emit sh
+expect_in   "emit refuses to pretend a Lisp backend has a shell form" "has no shell form"
+
+: > "$home/notes/gamma"
+run sync --prune
+expect_code "a Lisp backend can be pruned" 0
+expect_no_file "and prune removed what the list said was there" "$home/notes/gamma"
+expect_file "and kept what the config declares" "$home/notes/alpha"
+
+cat > "$cfg/backends/slowpoke.lisp" <<'LISP'
+(defbackend slowpoke
+  :timeout 0.3
+  :lisp (lambda (action args) (declare (ignore action args)) (sleep 5) t))
+LISP
+printf '(slowpoke "x")\n' > "$cfg/config.lisp"
+run sync
+expect_code "a Lisp backend over :timeout fails instead of hanging" 1
+expect_in   "and says it timed out" "timed out after 0.3"
+
+printf '(dir "%s/slow")\n(absent (dir "%s/slow"))\n' "$home" "$home" > "$cfg/nowhere.lisp"
+cat > "$cfg/backends/slow-shell.lisp" <<'LISP'
+(defbackend slow-shell
+  :timeout 0.3
+  :check "false"
+  :apply "sleep 5")
+LISP
+printf '(slow-shell "x")\n' > "$cfg/config.lisp"
+start=$(date +%s%N)
+run sync
+end=$(date +%s%N)
+ms=$(( (end - start) / 1000000 ))
+expect_code "a command backend over :timeout fails rather than hanging" 1
+expect_in   "and says so" "timed out"
+if [ "$ms" -lt 3000 ]; then ok "and it was killed (${ms}ms, not 5s)"; else bad "the timeout did not kill it (${ms}ms)"; fi
+
+cat > "$cfg/backends/both.lisp" <<'LISP'
+(defbackend both
+  :lisp (lambda (action args) (declare (ignore action args)) t)
+  :check "true")
+LISP
+printf '(both "x")\n' > "$cfg/config.lisp"
+run check
+expect_code "a backend cannot be both a function and a command" 2
+expect_in   "and the error says so" "one or the other"
 
 ### summary ---------------------------------------------------------------
 

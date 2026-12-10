@@ -39,7 +39,10 @@ the user's choice to make and not the tool's to forbid."
   (let* ((n (string-upcase (string name)))
          (found (find-symbol n :shtar-user)))
     (when (and found (eq (symbol-package found) (find-package :cl)))
-      (shadow n :shtar-user))
+      (shadow n :shtar-user)
+      (format *error-output*
+              "shtar: backend ~(~a~) takes the name ~a inside the config, hiding CL's ~a there -- write CL:~(~a~) when you mean the function.~%"
+              n n n n))
     (intern n :shtar-user)))
 
 (defun define-verb! (name)

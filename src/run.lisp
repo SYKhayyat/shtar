@@ -51,26 +51,98 @@ word. Sugar and dispenser, same contract."
              (format nil "~a ~a" (backend-run backend) word))))
       (t nil))))
 
+(defun perform (backend action args)
+  "Do ACTION for BACKEND with ARGS. Returns (values done-p detail).
+This is the one place a command backend and a Lisp backend meet: above it there
+is one shape, below it there are two, and nothing else in the program knows."
+  (let ((function (backend-lisp backend))
+        (seconds (backend-timeout backend)))
+    (cond
+      (function
+       (handler-case
+           (if seconds
+               (sb-ext:with-timeout seconds
+                 (multiple-value-bind (done detail) (funcall function action args)
+                   (values (and done t) detail)))
+               (multiple-value-bind (done detail) (funcall function action args)
+                 (values (and done t) detail)))
+         (sb-ext:timeout ()
+           (values nil (format nil "timed out after ~a second~:p" seconds)))))
+      (t
+       (let ((command (command-for backend action args)))
+         (cond
+           ((null command) (values nil nil))
+           ((null seconds)
+            (multiple-value-bind (output code) (run-sh command)
+              (if (succeeded code)
+                  (values t nil)
+                  (values nil (report-failure command code output)))))
+           (t
+            (multiple-value-bind (output code timed-out) (run-sh-with-timeout command seconds)
+              (cond (timed-out (values nil (format nil "timed out after ~a second~:p: ~a"
+                                                   seconds command)))
+                    ((succeeded code) (values t nil))
+                    (t (values nil (report-failure command code output))))))))))))
+
+(defun report-failure (command code output)
+  (let ((line (first-line output)))
+    (format nil "~a (exit ~a)~@[ -- ~a~]" command code
+            (unless (zerop (length line)) line))))
+
+(defun run-sh-with-timeout (command seconds)
+  "Run COMMAND, and kill it if it outstays SECONDS. Returns (values output code
+timed-out-p). A watchdog in this thread, not a second one: the process is polled
+and the whole thing stays debuggable from one stack."
+  (let ((out (make-string-output-stream))
+        (deadline (+ (get-internal-real-time)
+                     (round (* seconds internal-time-units-per-second))))
+        (timed-out nil))
+    (let ((process (sb-ext:run-program
+                    "/bin/sh" (list "-c" (format nil "{ ~a ; }" command))
+                    :output out :error out :wait nil :search nil)))
+      (loop
+        (unless (sb-ext:process-alive-p process) (return))
+        (when (> (get-internal-real-time) deadline)
+          (setf timed-out t)
+          (ignore-errors (sb-ext:process-kill process 15))
+          (loop repeat 20
+                until (not (sb-ext:process-alive-p process))
+                do (sleep 0.01))
+          (ignore-errors (sb-ext:process-kill process 9))
+          (return))
+        (sleep 0.01))
+      ;; Do not wait for the output pipe to close: a grandchild that outlived the
+      ;; shell still holds it, and waiting would cost exactly the timeout we are
+      ;; trying to enforce.
+      (unless timed-out
+        (ignore-errors (sb-ext:process-wait process 0.2))
+        (ignore-errors (sb-ext:process-close process)))
+      (values (get-output-stream-string out)
+              (unless timed-out (or (sb-ext:process-exit-code process) -1))
+              timed-out))))
+
 (defun probe (statement)
   "Is STATEMENT already true? :satisfied, :missing, or :unknown (no check)."
   (let* ((backend (find-backend (stmt-backend statement)))
-         (command (command-for backend :check (stmt-args statement))))
-    (cond
-      ((null command) :unknown)
-      (t (multiple-value-bind (output code) (run-sh command)
-           (declare (ignore output))
-           (if (succeeded code)
-               (if (stmt-inverted statement) :missing :satisfied)
-               (if (stmt-inverted statement) :satisfied :missing)))))))
+         (has-check (or (backend-lisp backend)
+                        (command-for backend :check (stmt-args statement)))))
+    (if (null has-check)
+        :unknown
+        (multiple-value-bind (done detail) (perform backend :check (stmt-args statement))
+          (declare (ignore detail))
+          (if done
+              (if (stmt-inverted statement) :missing :satisfied)
+              (if (stmt-inverted statement) :satisfied :missing))))))
 
 (defun enact (statement)
   "Make STATEMENT true (or, when inverted, untrue). Returns (values state detail)
 where state is :changed, :failed or :drift."
   (let* ((backend (find-backend (stmt-backend statement)))
          (action (if (stmt-inverted statement) :revert :apply))
-         (command (command-for backend action (stmt-args statement))))
+         (has-command (or (backend-lisp backend)
+                          (command-for backend action (stmt-args statement)))))
     (cond
-      ((null command)
+      ((null has-command)
        (if (stmt-inverted statement)
            (values :failed
                    (format nil "backend ~s has no revert command, so it cannot be absent"
@@ -78,18 +150,21 @@ where state is :changed, :failed or :drift."
            (values :drift
                    (format nil "backend ~s has no apply command: reported, not repaired"
                            (stmt-backend statement)))))
-      (t (multiple-value-bind (output code) (run-sh command)
-           (if (succeeded code)
-               (values :changed command)
-               (values :failed
-                       (format nil "~a (exit ~a)~@[ -- ~a~]"
-                               command code
-                               (let ((line (first-line output)))
-                                 (unless (zerop (length line)) line))))))))))
+      (t (multiple-value-bind (done detail) (perform backend action (stmt-args statement))
+           (if done
+               (values :changed (or detail (command-for backend action (stmt-args statement))))
+               (values :failed (or detail
+                                   (format nil "backend ~s said no" (stmt-backend statement))))))))))
 
 (defun items (backend)
-  "Everything BACKEND currently provides, one per line. NIL when it cannot say."
-  (let ((command (command-for backend :list nil)))
-    (when command
-      (multiple-value-bind (output code) (run-sh command)
-        (when (succeeded code) (lines output))))))
+  "Everything BACKEND currently provides. NIL when it cannot say.
+A Lisp backend returns the list itself; a command backend returns lines of text,
+which is the whole difference this tier buys."
+  (cond
+    ((backend-lisp backend)
+     (let ((result (funcall (backend-lisp backend) :list nil)))
+       (when (listp result) (mapcar #'princ-to-string result))))
+    (t (let ((command (command-for backend :list nil)))
+         (when command
+           (multiple-value-bind (output code) (run-sh command)
+             (when (succeeded code) (lines output))))))))

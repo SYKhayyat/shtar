@@ -34,6 +34,7 @@
            #:backend-revert #:backend-list #:backend-run
            #:backend-after #:backend-parallel #:backend-once
            #:backend-when #:backend-retry #:backend-on-failure
+           #:backend-lisp #:backend-timeout
            #:register #:find-backend #:load-backends #:backend-names
            #:layers #:*backends* #:*backend-dir*))
 
@@ -51,7 +52,7 @@
 (defpackage :shtar.render
   (:use :cl :shtar.conditions :shtar.template :shtar.statement :shtar.backend :shtar.run)
   (:export #:emit #:defrenderer #:register-renderer #:renderer #:renderer-names
-           #:statements
+           #:statements #:arg-string #:home #:join-args #:lines
            #:statement-backend #:statement-args #:statement-inverted #:statement-site
            #:statement-action #:statement-check #:statement-command))
 

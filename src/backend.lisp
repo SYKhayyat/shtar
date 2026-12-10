@@ -16,7 +16,8 @@
 (defstruct (backend (:constructor make-backend
                                   (&key name check apply revert list run
                                         after parallel once
-                                        when retry on-failure)))
+                                        when retry on-failure
+                                        lisp timeout)))
   (name "" :read-only t)
   check apply revert list      ; templates with {} {1}.. -- sugar
   run                          ; the command that receives the action word
@@ -26,7 +27,9 @@
   ;; The four opinions the engine would otherwise hold on your behalf.
   when                         ; (function of the statement) -> should it run here?
   retry                        ; how many extra attempts an apply failure earns
-  on-failure)                  ; (function of statement and result) -> :continue or :stop
+  on-failure                   ; (function of statement and result) -> :continue or :stop
+  lisp                         ; (function of action and args) instead of a command
+  timeout)                     ; seconds a statement may take before it is abandoned
 
 (defvar *backends* (make-hash-table :test 'equal))
 (defvar *backend-origin* (make-hash-table :test 'equal)
@@ -35,24 +38,37 @@ mistake: a second definition in the *same* file is an error, one further along
 the search path replaces what it shadows.")
 (defvar *backend-dir* nil)
 
+(defun lisp-function (name designator)
+  "The function a :lisp backend answers the four actions with."
+  (cond ((null designator) nil)
+        ((functionp designator) designator)
+        ((and (symbolp designator) (fboundp designator)) (symbol-function designator))
+        (t (fail 'backend-error
+                 "backend ~s :lisp is not a function (write a lambda, or the name of one)"
+                 (string-downcase (string name))))))
+
 (defun register (name &key check apply revert list run after parallel once
-                       when retry on-failure)
+                       when retry on-failure lisp timeout)
   "Add a backend and make it callable in the config file."
   (let ((key (string-downcase (string name))))
-    (let ((previous (gethash key *backends*)))
-      (when (and previous
-                 (equal (gethash key *backend-origin*) (car shtar.conditions:*site*)))
-        (fail 'backend-error "backend ~s is defined twice in one file" key)))
+    (when (and (gethash key *backends*)
+               (equal (gethash key *backend-origin*) (car shtar.conditions:*site*)))
+      (fail 'backend-error "backend ~s is defined twice in one file" key))
     ;; Two policies that contradict each other: :parallel splits the group into
     ;; one thread per statement, and :once exists to make the group one call.
     (when (and parallel once)
       (fail 'backend-error "backend ~s asks for :parallel and :once, which cannot both hold" key))
-    (setf (gethash key *backends*)
-          (make-backend :name key :check check :apply apply :revert revert
-                        :list list :run run :after after
-                        :parallel parallel :once once
-                        :when when :retry retry :on-failure on-failure)
-          (gethash key *backend-origin*) (car shtar.conditions:*site*))
+    (let ((function (lisp-function name lisp)))
+      (when (and function (or run check apply))
+        (fail 'backend-error
+              "backend ~s has both :lisp and commands; a backend is one or the other" key))
+      (setf (gethash key *backends*)
+            (make-backend :name key :check check :apply apply :revert revert
+                          :list list :run run :after after
+                          :parallel parallel :once once
+                          :when when :retry retry :on-failure on-failure
+                          :lisp function :timeout timeout)
+            (gethash key *backend-origin*) (car shtar.conditions:*site*)))
     (shtar.statement:define-verb! name)
     key))
 
@@ -67,7 +83,12 @@ Every value is taken literally, not evaluated: a backend is data, and `:after
 function. Use ~ or a variable in the *config*, not here."
   `(register ',name
              ,@(loop for (key value) on keys by #'cddr
-                     append (list key `',value))))
+                     append (list key
+                                  ;; :lisp is the one key that is evaluated, so a
+                                  ;; lambda can be written inline. Everything else
+                                  ;; is data -- (:after (first)) must mean backend
+                                  ;; FIRST, not CL's FIRST.
+                                  (if (eq key :lisp) value `',value)))))
 
 (defun find-backend (name)
   (or (gethash (string-downcase (string name)) *backends*)

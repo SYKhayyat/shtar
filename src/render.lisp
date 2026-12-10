@@ -65,6 +65,9 @@ STATEMENT-CHECK, STATEMENT-ACTION, STATEMENT-COMMAND."
     (format out "~%;; ~a  (~a)~%" label
             (if (stmt-inverted statement) "must be absent" "must be present"))
     (cond
+      ((and (null command) (backend-lisp backend))
+       (format out "# backend ~a is a Lisp function: it has no shell form~%"
+               (stmt-backend statement)))
       ((null command)
        (format out "echo 'no ~(~a~) command in backend ~a' >&2~%" action (stmt-backend statement)))
       ((null check) (format out "~a~%" command))
@@ -162,7 +165,8 @@ what sync does with it."
 
 (eval-when (:load-toplevel :execute)
   (let ((package (find-package :shtar-user)))
-    (dolist (symbol '(defrenderer statements statement-backend statement-args
+    (dolist (symbol '(defrenderer statements arg-string home join-args lines
+                      statement-backend statement-args
                       statement-inverted statement-site statement-check
                       statement-action statement-command))
       (import symbol package))))

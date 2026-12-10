@@ -41,6 +41,10 @@ A backend file is four commands in one place:
     :revert \"sudo apt-get remove -y {}\"   ; make it not so
     :list   \"dpkg-query -f '\\${binary:Package}\\n' -W\")
 
+or a Lisp function instead of commands at all:
+
+  (defbackend note :lisp (lambda (action args) ...))   ; :check :apply :revert :list
+
 or, the same thing as one command that is given the action word:
 
   (defbackend apt :run \"apt-dispatch\")   ; apt-dispatch check ripgrep, etc.

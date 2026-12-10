@@ -75,6 +75,8 @@ a binary, or a wrapper around curl plugs in with no API to learn.
 | `:when`     | a function of the statement: should it run on this machine, now?   |
 | `:retry`    | how many extra attempts a failed apply earns                       |
 | `:on-failure` | a function of (statement, result) returning `:continue` or `:stop` |
+| `:lisp`     | a function of (action, args) instead of a command — see below       |
+| `:timeout`  | seconds a statement may take before it is abandoned and killed      |
 
 Placeholders in templates: `{}` or `{*}` is every argument, `{1}` `{2}` are
 positions. A leading `~` in an argument becomes `$HOME`. Quote paths in the
@@ -169,6 +171,42 @@ exist -- pluggable, not permissive.
 `emit sexp` is the general case: its output is a valid config, so it reads back
 in unchanged (there is a test that does exactly that), and `shtar emit sexp |
 your-tool` is the escape hatch for every format nobody has written yet.
+
+* The fifth tier: a backend that is a Lisp function
+
+A command backend bottoms out in a shell string, which is why `emit sh` can carry
+it to a machine without shtar. A `:lisp` backend replaces that string with code
+in the same image:
+
+#+begin_src lisp
+(defbackend note
+  :lisp (lambda (action args)
+          (let ((path (merge-pathnames (concatenate 'string "notes/" (arg-string (cl:first args)))
+                                       (concatenate 'string (home) "/"))))
+            (ecase action
+              (:check  (and (probe-file path) t))
+              (:apply  (ensure-directories-exist path) (touch path) t)
+              (:revert (ignore-errors (delete-file path)) t)
+              (:list   (mapcar #'pathname-name
+                               (directory (merge-pathnames "notes/*.*" "~/"))))))))
+#+end_src
+
+The four action words are unchanged; `:check` and `:apply`/`:revert` return a
+boolean (and optionally a second value explaining a failure), `:list` returns a
+list of names instead of lines of text. `arg-string`, `home`, `join-args` and
+`lines` are available in there.
+
+What it costs, stated plainly: **`emit sh` cannot carry it** -- it prints
+`# backend note is a Lisp function: it has no shell form`. What it buys:
+
+- no process per statement: a `check` of 200 Lisp-backed statements takes
+  milliseconds, and it works with an empty `PATH` where no shell command can run
+- `:list` is a list, not stdout to be re-parsed, so `--prune` stops caring what
+  the first argument looks like
+- a failure can say *why* in words, and `:timeout` becomes exact
+
+`absent` and `:when` and `:on-failure` work on a Lisp backend exactly as they do
+on a command one.
 
 * Policies: your opinion, not the tool's
 
