@@ -17,10 +17,6 @@
   "1-based line number of a character offset."
   (1+ (count #\Newline text :end (min position (length text)))))
 
-(defun short-form (form)
-  (let ((s (prin1-to-string form)))
-    (if (> (length s) 100) (concatenate 'string (subseq s 0 100) " ...") s)))
-
 (defun hint (condition)
   "The mistake a new author actually makes, worded where they are looking.
 A verb is a function, so its arguments are evaluated -- a literal name wants a
@@ -42,7 +38,7 @@ quote, a string, or a variable that holds one."
       (shtar-error (e) (error e))
       (error (e)
         (fail 'config-error "~a~%    ~a~@[~%    ~a~]"
-              (short-form form) e (hint e))))))
+              (short form 100) e (hint e))))))
 
 (defun read-and-eval-file (path)
   "Read PATH form by form and evaluate each in the config package.

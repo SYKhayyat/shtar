@@ -31,9 +31,6 @@ that changes width between runs makes a diff of two runs unreadable.")
 (defun failed-count (results)
   (count-state results :failed))
 
-(defun changed-count (results)
-  (+ (count-state results :changed) (count-state results :pruned)))
-
 (defun unsatisfied (results)
   "States that mean the machine does not match the file."
   (member-results results '(:missing :failed :drift)))

@@ -1,5 +1,8 @@
 ;;;; example config -- a whole file, and it is Lisp.
 ;;;;
+;;;; Meant to be copied to ~/.config/shtar/config.lisp with example/ beside it,
+;;;; which is why the paths below start at ~/.config/shtar.
+;;;;
 ;;;; Every statement below only *records* what you asked for. Nothing runs until
 ;;;; you type `shtar sync'. `shtar check' and `shtar emit sh' read the same file
 ;;;; and touch nothing.

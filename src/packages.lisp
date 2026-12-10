@@ -23,7 +23,7 @@
 
 ;;; The reader: text in, forms evaluated with a file:line attached.
 (defpackage :shtar.sexp
-  (:use :cl :shtar.conditions)
+  (:use :cl :shtar.conditions :shtar.statement)
   (:export #:slurp #:read-and-eval-file #:*include-stack*))
 
 ;;; A backend: one name, one command, and the policies around it.
@@ -55,8 +55,7 @@
 ;;; Turning results into lines.
 (defpackage :shtar.report
   (:use :cl :shtar.template :shtar.statement :shtar.backend :shtar.engine)
-  (:export #:print-results #:summary-line #:changed-count #:failed-count
-           #:unsatisfied))
+  (:export #:print-results #:summary-line #:failed-count #:unsatisfied))
 
 ;;; The command line.
 (defpackage :shtar.cli
