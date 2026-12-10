@@ -30,7 +30,7 @@ jobs:
       - run: |
           export PATH="/c/Program Files/Steel Bank Common Lisp:$PATH"
           sbcl --noinform --non-interactive --load run-image.lisp
-          ./shtar-core.exe --end-runtime-options --version || ./shtar-core --end-runtime-options --version
+          ./shtar-core --end-runtime-options --version
       - uses: actions/upload-artifact@v4
         with:
           name: shtar-Windows-X64
