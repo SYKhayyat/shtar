@@ -46,25 +46,41 @@ saved image (argv = shtar check ...) and the script wrapper (sbcl run.lisp ...).
                    (search "run.lisp" argument))
           collect argument))
 
+(defun job-count (text)
+  (let ((n (ignore-errors (parse-integer text))))
+    (unless (and n (plusp n))
+      (fail 'config-error "--jobs wants a positive whole number, got ~s" text))
+    n))
+
 (defun parse (argv)
   (let ((verb nil) (options '()))
-    (loop while argv
-          for argument = (pop argv)
-          do (cond
-               ((string= argument "--config") (setf (getf options :config) (pop argv)))
-               ((string= argument "--dir") (setf (getf options :dir) (pop argv)))
-               ((string= argument "--backend-dir") (setf (getf options :backend-dir) (pop argv)))
-               ((string= argument "--jobs") (setf (getf options :jobs) (parse-integer (pop argv))))
-               ((string= argument "--prune") (setf (getf options :prune) t))
-               ((string= argument "--help") (setf verb :help))
-               ((string= argument "--version") (setf verb :version))
-               ((and (not verb) (not (search "--" argument)))
-                (setf verb (intern (string-upcase argument) :keyword)))
-               ;; emit takes a format word; only sh exists, and being explicit
-               ;; in the transcript beats accepting anything
-               ((member verb '(:emit :adopt)) (setf (getf options :argument) argument))
-               (t (fail 'config-error "unexpected argument ~s (try --help)" argument))))
-    (values verb options)))
+    (flet ((value (option)
+             ;; POP on the closed-over ARGV. A separate function would rebind its
+             ;; own parameter and leave the value to be read as a positional.
+             (or (pop argv)
+                 (fail 'config-error "~a needs a value (try --help)" option))))
+      (loop while argv
+            for argument = (pop argv)
+            do (cond
+                 ((string= argument "--config")
+                  (setf (getf options :config) (value argument)))
+                 ((string= argument "--dir")
+                  (setf (getf options :dir) (value argument)))
+                 ((string= argument "--backend-dir")
+                  (setf (getf options :backend-dir) (value argument)))
+                 ((string= argument "--jobs")
+                  (setf (getf options :jobs) (job-count (value argument))))
+                 ((string= argument "--prune") (setf (getf options :prune) t))
+                 ((string= argument "--help") (setf verb :help))
+                 ((string= argument "--version") (setf verb :version))
+                 ((and (not verb) (not (search "--" argument)))
+                  (setf verb (intern (string-upcase argument) :keyword)))
+                 ;; emit and adopt take a word; being explicit in the transcript
+                 ;; beats accepting anything
+                 ((member verb '(:emit :adopt))
+                  (setf (getf options :argument) argument))
+                 (t (fail 'config-error "unexpected argument ~s (try --help)" argument))))
+      (values verb options))))
 
 (defun shtar-directory (options)
   (or (getf options :dir)

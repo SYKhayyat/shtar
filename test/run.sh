@@ -28,10 +28,10 @@ expect_code() {   # label expected
     if [ "$code" = "$2" ]; then ok "$1"; else bad "$1 (exit $code, wanted $2)"; printf '%s\n' "$out" | head -5; fi
 }
 expect_in() {     # label needle
-    if printf '%s' "$out" | grep -qF "$2"; then ok "$1"; else bad "$1 (no '$2')"; printf '%s\n' "$out" | head -5; fi
+    if printf '%s' "$out" | grep -qF -- "$2"; then ok "$1"; else bad "$1 (no '$2')"; printf '%s\n' "$out" | head -5; fi
 }
 expect_not_in() {
-    if printf '%s' "$out" | grep -qF "$2"; then bad "$1 (found '$2')"; else ok "$1"; fi
+    if printf '%s' "$out" | grep -qF -- "$2"; then bad "$1 (found '$2')"; else ok "$1"; fi
 }
 expect_file()     { if [ -e "$2" ]; then ok "$1"; else bad "$1 ($2 missing)"; fi }
 expect_no_file()  { if [ -e "$2" ]; then bad "$1 ($2 still there)"; else ok "$1"; fi }
@@ -370,6 +370,25 @@ run check
 expect_code "a broken backend file is a config error" 2
 expect_in   "and the error names the file" "broken.lisp:1"
 rm -f "$cfg/backends/broken.lisp"
+
+### bad options and bad statements ----------------------------------------
+
+run check --jobs notanumber
+expect_code "a --jobs that is not a number is refused" 2
+expect_in   "and says so" "positive whole number"
+run check --config
+expect_code "an option without a value is refused" 2
+expect_in   "and names the option" "--config needs a value"
+
+cat > "$cfg/backends/toofew.lisp" <<'LISP'
+(defbackend toofew :check "false" :apply "echo {3}")
+LISP
+printf '(toofew "onlyone")\n' > "$cfg/config.lisp"
+run sync
+expect_code "a statement that cannot become a command fails, it does not abort the run" 1
+expect_in   "and the failure names the config line" "config.lisp:1"
+expect_in   "and the reason" "placeholder {3}"
+rm -f "$cfg/backends/toofew.lisp"
 
 ### summary ---------------------------------------------------------------
 

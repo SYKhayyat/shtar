@@ -56,14 +56,17 @@ is split so each of its statements gets its own thread."
 
 (defun check-group (group)
   (mapcar (lambda (pair)
-            (let ((statement (cdr pair)))
+            (let* ((statement (cdr pair))
+                   (*site* (stmt-site statement)))
+              (handler-case
               (cons (car pair)
                     (make-result statement
                                  (case (probe statement)
                                    (:satisfied :ok)
                                    (:missing :missing)
                                    (t :unknown))
-                                 nil))))
+                                 nil))
+                (shtar-error (e) (cons (car pair) (make-result statement :failed (princ-to-string e)))))))
           (cdr group)))
 
 (defun check-all (statements)
@@ -72,10 +75,13 @@ is split so each of its statements gets its own thread."
 ;;; --- sync ----------------------------------------------------------------
 
 (defun sync-one (index statement)
-  (if (eq (probe statement) :satisfied)
-      (cons index (make-result statement :ok nil))
-      (multiple-value-bind (state detail) (enact statement)
-        (cons index (make-result statement state detail)))))
+  (let ((*site* (stmt-site statement)))
+    (handler-case
+        (if (eq (probe statement) :satisfied)
+            (cons index (make-result statement :ok nil))
+            (multiple-value-bind (state detail) (enact statement)
+              (cons index (make-result statement state detail))))
+      (shtar-error (e) (cons index (make-result statement :failed (princ-to-string e)))))))
 
 (defun once-group (backend pairs)
   "A :once backend is asked once for its whole group: batch installs, a generated
@@ -136,7 +142,8 @@ Only backends that can both list and revert take part."
                 (present (items backend)))
             (dolist (item present)
               (unless (member item declared :test #'string=)
-                (let ((synthetic (make-stmt name (list item) t nil)))
+                (let ((*site* nil)
+                      (synthetic (make-stmt name (list item) t nil)))
                   (multiple-value-bind (state detail) (enact synthetic)
                     (push (make-result synthetic
                                        (if (eq state :changed) :pruned state)

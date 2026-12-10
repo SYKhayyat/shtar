@@ -7,17 +7,20 @@
 (defvar *site* nil)
 
 (defun error-where (c)
+  "\"file:line\", or NIL when the failure has no place in a file."
   (let ((file (error-file c)) (line (error-line c)))
     (cond ((and file line) (format nil "~a:~a" file line))
           (file (princ-to-string file))
-          (t "<no location>"))))
+          (t nil))))
 
 (define-condition shtar-error (error)
   ((detail :initarg :detail :reader error-detail)
    (file   :initarg :file :initform nil :reader error-file)
    (line   :initarg :line :initform nil :reader error-line))
   (:report (lambda (c stream)
-             (format stream "~a: ~a" (error-where c) (error-detail c)))))
+             (if (error-where c)
+                 (format stream "~a: ~a" (error-where c) (error-detail c))
+                 (format stream "~a" (error-detail c))))))
 
 ;;; Three classes so a caller can tell "your file is wrong" from "the machine
 ;;; said no" -- the first is always the user's, the second never is.
