@@ -92,6 +92,8 @@ shtar check            # probe everything, change nothing. exit 1 if unsatisfied
 shtar sync             # probe, then apply what is missing
 shtar sync --prune     # also remove what a :list backend has and the file does not
 shtar emit sh          # print the shell script a sync would run
+shtar emit sexp        # the statement list as config again (it reads back in)
+shtar emit json        # for a program that does not speak Lisp
 shtar adopt apt        # print statements for what apt already provides
 shtar backends         # list the backends it found
 #+end_src
@@ -100,6 +102,38 @@ Options: `--config PATH`, `--dir PATH`, `--backend-dir PATH`, `--jobs N`.
 
 Exit codes: `0` fine, `1` something unsatisfied or failed, `2` your file or a
 backend is wrong, `3` the machine refused, `4` shtar broke.
+
+* Renderers: emit is open the same way backends are
+
+A renderer is a function of the statement list. Three ship -- `sh`, `sexp`,
+`json` -- and a config file adds its own next to its statements:
+
+#+begin_src lisp
+(defrenderer markdown (statements)
+  (with-output-to-string (out)
+    (format out "| verb | arguments |~/|---|---|~%")
+    (dolist (s statements)
+      (format out "| ~a | ~{~a~^, ~} | ~a |~%"
+              (statement-backend s) (statement-args s)
+              (if (statement-inverted s) "absent" "present")))))
+#+end_src
+
+```
+$ shtar emit markdown
+| verb | arguments | meaning |
+|---|---|---|
+| dir  | ~/a       | present |
+| dir  | ~/b       | absent  |
+```
+
+The helpers a renderer body gets: `statement-backend`, `statement-args`,
+`statement-inverted`, `statement-site`, `statement-check`, `statement-action`,
+`statement-command`. An unknown format is refused with the list of the ones that
+exist -- pluggable, not permissive.
+
+`emit sexp` is the general case: its output is a valid config, so it reads back
+in unchanged (there is a test that does exactly that), and `shtar emit sexp |
+your-tool` is the escape hatch for every format nobody has written yet.
 
 * Parallelism
 
@@ -128,7 +162,8 @@ runs the wrong thing. Everything that is not a statement is somebody else's job.
 | `src/backend.lisp`    | backend struct, `defbackend`, loading, `:after` layers  |
 | `src/run.lisp`        | the only code that starts a process                    |
 | `src/parallel.lisp`   | threads                                                  |
-| `src/engine.lisp`     | check / sync / emit / prune / adopt                      |
+| `src/engine.lisp`     | check / sync / prune / adopt                             |
+| `src/render.lisp`     | emit: the `sh` `sexp` `json` renderers and `defrenderer`  |
 | `src/report.lisp`     | the `[ ok ]` lines and the summary                       |
 | `src/cli.lisp`        | arguments, paths, exit codes                             |
 | `backends/*.lisp`     | example backends: apt cargo github symlink dir file service pipe |

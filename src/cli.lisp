@@ -10,7 +10,8 @@ usage: shtar [VERB] [options]
 verbs
   check              probe every statement; change nothing. exit 1 if unsatisfied
   sync               probe, then apply what is missing. --prune also removes
-  emit sh            print the shell script a sync would run
+  emit FORMAT        print what a sync would run: sh (default), sexp, json,
+                     or any format a config defines with DEFRENDERER
   adopt BACKEND      print statements for what BACKEND already provides
   backends           list the backends it found
 
@@ -123,11 +124,9 @@ runs nothing, so this is safe in every verb."
       (:backends (progn (load-backends (backend-directory options))
                         (format t "~{~a~%~}" (backend-names))
                         0))
-      (:emit (let ((format-word (getf options :argument)))
-               (unless (or (null format-word) (string-equal format-word "sh"))
-                 (fail 'config-error "emit can write sh, and only sh; not ~s" format-word))
-               (princ (emit-sh (read-configuration options)))
-               0))
+      (:emit (princ (emit (read-configuration options)
+                          (or (getf options :argument) "sh")))
+             0)
       (:adopt (let ((name (or (getf options :argument)
                               (fail 'config-error "adopt needs a backend name"))))
                 (load-backends (backend-directory options))

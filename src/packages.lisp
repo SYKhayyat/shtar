@@ -40,6 +40,13 @@
   (:use :cl :shtar.conditions :shtar.template :shtar.statement :shtar.backend)
   (:export #:run-sh #:command-for #:probe #:enact #:items #:succeeded #:*env*))
 
+;;; The output half of emit: formats, and how to add one.
+(defpackage :shtar.render
+  (:use :cl :shtar.conditions :shtar.template :shtar.statement :shtar.backend :shtar.run)
+  (:export #:emit #:defrenderer #:register-renderer #:renderer #:renderer-names
+           #:statement-backend #:statement-args #:statement-inverted #:statement-site
+           #:statement-action #:statement-check #:statement-command))
+
 ;;; Threads.
 (defpackage :shtar.parallel
   (:use :cl)
@@ -60,7 +67,7 @@
 ;;; The command line.
 (defpackage :shtar.cli
   (:use :cl :shtar.conditions :shtar.statement :shtar.backend
-        :shtar.sexp :shtar.engine :shtar.report)
+        :shtar.sexp :shtar.engine :shtar.render :shtar.report)
   (:export #:main #:main-entry #:arguments))
 
 ;;; The config language. Its verbs are interned here at load time, one per

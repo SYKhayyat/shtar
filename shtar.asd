@@ -21,6 +21,7 @@
      (:file "verbs")
      (:file "backend")
      (:file "run")
+     (:file "render")
      (:file "parallel")
      (:file "engine")
      (:file "report")

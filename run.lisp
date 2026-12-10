@@ -6,6 +6,9 @@
 (let ((here (make-pathname :defaults *load-truename* :name nil :type nil :version nil)))
   (asdf:load-asd (merge-pathnames "shtar.asd" here)))
 
-(asdf:load-system :shtar)
+;;; Compiler chatter goes to stderr, always: `shtar emit sh > file' must produce a
+;;; file of shell, not a file of shell with ASDF notes in it.
+(let ((*standard-output* *error-output*))
+  (asdf:load-system :shtar))
 
 (sb-ext:exit :code (shtar.cli:main (shtar.cli:arguments)))

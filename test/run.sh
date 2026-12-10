@@ -390,6 +390,50 @@ expect_in   "and the failure names the config line" "config.lisp:1"
 expect_in   "and the reason" "placeholder {3}"
 rm -f "$cfg/backends/toofew.lisp"
 
+### renderers -------------------------------------------------------------
+
+cat > "$cfg/config.lisp" <<'LISP'
+(mark "five")
+(absent (mark "two"))
+LISP
+
+run emit sh
+expect_code "emit sh" 0
+expect_in   "emit sh guards the apply" "if ! {"
+
+run emit sexp
+expect_code "emit sexp" 0
+expect_in   "emit sexp writes a config form" '(mark "five")'
+expect_in   "emit sexp keeps the inversion" "(absent (mark"
+printf '%s' "$out" > "$tmp/roundtrip.lisp"
+run check --config "$tmp/roundtrip.lisp"
+expect_code "the emitted sexp reads back as the same config" 1
+n=$(printf '%s' "$out" | grep -c "^\[" || true)
+if [ "$n" = "2" ]; then ok "and has the same two statements"; else bad "round trip produced $n statements"; fi
+
+run emit json
+expect_code "emit json" 0
+expect_in   "emit json names the backend" '"backend":"mark"'
+expect_in   "emit json marks the inversion" '"absent":true'
+
+cat > "$cfg/config.lisp" <<'LISP'
+(mark "six")
+
+(defrenderer markdown (statements)
+  (with-output-to-string (out)
+    (format out "# what shall be~%")
+    (dolist (s statements)
+      (format out "- ~a ~{~a~^ ~}~%" (statement-backend s) (statement-args s)))))
+LISP
+run emit markdown
+expect_code "a renderer defined in the config is callable" 0
+expect_in   "and produces its own format" "# what shall be"
+expect_in   "and sees the statements" "- mark six"
+
+run emit nope
+expect_code "an unknown format is refused" 2
+expect_in   "and the error lists what exists" "sh"
+
 ### summary ---------------------------------------------------------------
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
