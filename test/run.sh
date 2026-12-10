@@ -570,6 +570,52 @@ printf '(both "x")\n' > "$cfg/config.lisp"
 run check
 expect_code "a backend cannot be both a function and a command" 2
 expect_in   "and the error says so" "one or the other"
+rm -f "$cfg/backends/both.lisp"
+
+### every function-valued key takes an inline lambda ----------------------
+
+cat > "$cfg/backends/anon.lisp" <<'LISP'
+(defbackend anon
+  :check  "test -f \"$HOME/anon\""
+  :apply  ": > \"$HOME/anon\""
+  :when   (lambda (statement) (declare (ignore statement)) t)
+  :on-failure (lambda (statement result) (declare (ignore statement result)) :stop)
+  :lisp   nil)
+LISP
+cat > "$cfg/config.lisp" <<'LISP'
+(anon "x")
+
+(add-hook :statement-changed
+          (lambda (statement detail)
+            (declare (ignore detail))
+            (with-open-file (s (merge-pathnames "anon.log" (concatenate 'string (home) "/"))
+                               :direction :output :if-exists :append
+                               :if-does-not-exist :create)
+              (format s "~a~%" (statement-backend statement)))))
+LISP
+out=$("$shtar" sync 2>&1)
+code=$?
+expect_code "a backend with inline lambdas for every function key syncs" 0
+expect_file "and applies" "$home/anon"
+expect_file_in "and the inline hook heard it" "$home/anon.log" "anon"
+
+# an inline lambda in :lisp, with no command at all
+cat > "$cfg/backends/inline-lisp.lisp" <<'LISP'
+(defbackend inline-lisp
+  :lisp (lambda (action args)
+          (ecase action
+            (:check (probe-file (concatenate 'string (home) "/inline-lisp")))
+            (:apply (with-open-file (s (concatenate 'string (home) "/inline-lisp")
+                                       :direction :output :if-exists :supersede)
+                      (format s "~a~%" (length args)))
+                    t))))
+LISP
+printf '(inline-lisp "one" "two")\n' > "$cfg/config.lisp"
+out=$(PATH=/nonexistent "$(command -v sbcl)" --noinform --non-interactive \
+        --disable-debugger --load "$root/run.lisp" -- sync 2>&1)
+code=$?
+expect_code "an inline :lisp backend syncs with no shell at all" 0
+expect_file "and it ran" "$home/inline-lisp"
 
 ### summary ---------------------------------------------------------------
 

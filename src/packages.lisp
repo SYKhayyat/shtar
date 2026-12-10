@@ -7,7 +7,7 @@
   (:use :cl)
   (:export #:shtar-error #:config-error #:backend-error #:run-error
            #:error-detail #:error-file #:error-line #:error-where
-           #:fail #:*site*))
+           #:fail #:*site* #:resolve-function #:normalize-function))
 
 ;;; Pure text: placeholder expansion and quoting. No I/O at all.
 (defpackage :shtar.template

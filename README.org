@@ -126,6 +126,24 @@ earlier ones), `--prune`.
 Exit codes: `0` fine, `1` something unsatisfied or failed, `2` your file or a
 backend is wrong, `3` the machine refused, `4` shtar broke.
 
+* One rule about functions
+
+Everything in shtar is either a statement or a key in a backend file. Four keys
+take a function -- `:when`, `:on-failure`, `:lisp`, and the hooks -- and a function
+can be written **inline in the same file** or named from elsewhere. Both are one
+thing; there is no second file to go and edit.
+
+#+begin_src lisp
+(defbackend debian-packages
+  :check "dpkg -s {1}"
+  :apply "sudo apt-get install -y {1}"
+  :when  (lambda (statement) (declare (ignore statement))
+           (probe-file "/etc/debian_version")))   ; or: :when on-debian
+#+end_src
+
+A symbol stays late-bound, so redefining it in the config takes effect on the next
+run. A lambda is compiled once, where the backend is declared.
+
 * The last verb is the important one
 
 The config is evaluated before any verb runs, so anything you define in it is
@@ -167,7 +185,7 @@ A renderer is a function of the statement list. Two ship, and a config adds more
 `sh` and `sexp` are in the tool because neither can be written in a config file
 without getting something subtly wrong: `sh` because a guard around every apply is
 the whole point, `sexp` because it must be readable by this same program again.
-Everything else -- json, yaml, markdown, a Dockerfile -- is six lines of yours.
+Everything else -- json, yaml, markdown, a Dockerfile -- is an entry in your file.
 `json-string` is provided because escaping by hand is a silent-corruption bug.
 
 `emit sexp` is the general case: its output is valid config, so it reads back in

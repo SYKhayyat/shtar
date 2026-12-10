@@ -15,7 +15,7 @@
 ;;; would rather not write one.
 (defstruct (backend (:constructor make-backend
                                   (&key name check apply revert list run
-                                        after parallel once
+                                        after parallel
                                         when retry on-failure lisp timeout)))
   (name "" :read-only t)
   check apply revert list      ; templates with {} {1}.. -- sugar
@@ -37,13 +37,15 @@ the search path replaces what it shadows.")
 (defvar *backend-dir* nil)
 
 (defun lisp-function (name designator)
-  "The function a :lisp backend answers the four actions with."
-  (cond ((null designator) nil)
-        ((functionp designator) designator)
-        ((and (symbolp designator) (fboundp designator)) (symbol-function designator))
-        (t (fail 'backend-error
-                 "backend ~s :lisp is not a function (write a lambda, or the name of one)"
-                 (string-downcase (string name))))))
+  "The function a :lisp backend answers the four actions with. An inline lambda is
+compiled here, once; a symbol stays late-bound so redefining it still works."
+  (let ((form (normalize-function designator)))
+    (cond ((null form) nil)
+          ((functionp form) form)
+          ((and (symbolp form) (fboundp form)) (symbol-function form))
+          (t (fail 'backend-error
+                   "backend ~s :lisp names ~s, and the config defines no such function"
+                   (string-downcase (string name)) designator)))))
 
 (defun register (name &key check apply revert list run after parallel
                        when retry on-failure lisp timeout)
@@ -60,7 +62,9 @@ the search path replaces what it shadows.")
             (make-backend :name key :check check :apply apply :revert revert
                           :list list :run run :after after
                           :parallel parallel
-                          :when when :retry retry :on-failure on-failure
+                          :when (normalize-function when)
+                          :retry retry
+                          :on-failure (normalize-function on-failure)
                           :lisp function :timeout timeout)
             (gethash key *backend-origin*) (car shtar.conditions:*site*)))
     (shtar.statement:define-verb! name)

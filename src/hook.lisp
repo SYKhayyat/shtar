@@ -21,8 +21,9 @@
 Adding the same name again replaces rather than accumulates, so evaluating a
 config file twice does not run your hook twice."
   (let ((key (hook-key name)))
+    (let ((normalized (shtar.conditions:normalize-function function)))
     (setf (gethash key *hooks*)
-          (cons function (remove function (gethash key *hooks*) :test #'equal)))
+          (cons normalized (remove normalized (gethash key *hooks*) :test #'equal))))
     key))
 
 (defun hooks (name) (gethash (hook-key name) *hooks*))

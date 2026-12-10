@@ -55,14 +55,9 @@ is split so each of its statements gets its own thread."
 (defun policy-function (backend designator what)
   "DESIGNATOR as a function, or a config error naming the backend and the policy.
 A policy is a function *the config defines*, so the tool never guesses what your
-opinion is -- it asks it."
-  (cond
-    ((null designator) nil)
-    ((functionp designator) designator)
-    ((and (symbolp designator) (fboundp designator)) (symbol-function designator))
-    (t (fail 'config-error
-             "backend ~s names ~s for ~(~a~), but the config defines no such function"
-             (backend-name backend) designator what))))
+opinion is -- it asks it. A symbol is resolved here, at call time, so redefining
+it in the config takes effect on the next run."
+  (resolve-function designator what (backend-name backend)))
 
 (defun applies-p (backend statement)
   "Whether :when says this statement belongs on this machine, now."
