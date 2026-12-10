@@ -1,3 +1,7 @@
+;;;; Grouping statements by backend. The group is the unit of a thread, which is
+;;;; what makes `apt' serial against itself and parallel against `cargo' -- the
+;;;; lock that breaks is always a backend's own lock.
+
 (in-package :shtar.engine)
 
 (defun indexed (statements)
@@ -5,10 +9,7 @@
         collect (cons index statement)))
 
 (defun groups-of (pairs)
-  "Group (index . statement) pairs by backend, first-appearance order preserved.
-The group is the unit of a thread, which is what makes `apt' serial against
-itself and parallel against `cargo' -- the lock that breaks is always a
-backend's own lock."
+  "Group (index . statement) pairs by backend, first-appearance order preserved."
   (let ((order '())
         (table (make-hash-table :test 'equal)))
     (dolist (pair pairs)

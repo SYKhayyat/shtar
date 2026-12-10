@@ -31,24 +31,25 @@
     results))
 
 (defun sync-group (group table)
-  "One backend's statements, in file order. :on-failure can end the group early;
-what is left is reported skipped, not quietly dropped."
-  (let ((backend (find-backend (car group)))
-        (stopped nil)
+  "One backend's statements, in file order; :on-failure can end the group early."
+  (let ((backend (find-backend (car group))))
+    (nreverse (sync-pairs (cdr group) backend table))))
+
+(defun sync-pairs (pairs backend table)
+  "The results for PAIRS, stopping when a policy says so. Nothing is dropped."
+  (let ((stopped nil)
         (results '()))
-    (dolist (pair (cdr group))
-      (let ((result (if stopped
-                        (skipped-after-stop pair)
-                        (sync-one (car pair) (cdr pair) table))))
+    (dolist (pair pairs)
+      (let ((result (sync-pair pair stopped table)))
         (push result results)
         (remember (cdr result))
         (setf stopped (or stopped (stop-after-p backend pair result)))))
-    (nreverse results)))
+    results))
 
-(defun stop-after-p (backend pair result)
-  "Did this failure ask for the rest of the backend to be skipped?"
-  (and (eq (result-state (cdr result)) :failed)
-       (stop-requested-p backend (cdr pair) (cdr result))))
+(defun sync-pair (pair stopped table)
+  (if stopped
+      (skipped-after-stop pair)
+      (sync-one (car pair) (cdr pair) table)))
 
 (defun skipped-after-stop (pair)
   (cons (car pair)
@@ -60,3 +61,8 @@ what is left is reported skipped, not quietly dropped."
          (*lock* (recorded-lock table statement))
          (backend (find-backend (stmt-backend statement))))
     (cons index (guarded-sync backend statement table))))
+
+(defun stop-after-p (backend pair result)
+  "Did this failure ask for the rest of the backend to be skipped?"
+  (and (eq (result-state (cdr result)) :failed)
+       (stop-requested-p backend (cdr pair) (cdr result))))

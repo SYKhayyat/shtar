@@ -24,3 +24,18 @@ left alone, so a template can be real shell."
   (when (and (char= (char template index) #\{)
              (not (and (plusp index) (char= (char template (1- index)) #\$))))
     (position #\} template :start (1+ index))))
+
+(defun placeholder-value (key args)
+  "The text {KEY} stands for."
+  (cond
+    ((or (string= key "") (string= key "*")) (join-args args))
+    ((every #'digit-char-p key) (positional-value key args))
+    (t (fail 'config-error "unknown placeholder {~a} (use {} {*} or {1}..{n})" key))))
+
+(defun positional-value (key args)
+  "The KEY-th argument, counting from one."
+  (let ((number (parse-integer key)))
+    (unless (<= 1 number (length args))
+      (fail 'config-error "placeholder {~a} but only ~a argument~:p: ~a"
+            key (length args) (join-args args)))
+    (nth (1- number) args)))

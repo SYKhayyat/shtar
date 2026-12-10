@@ -9,11 +9,9 @@
 Every value is taken literally, not evaluated: a backend is data, and `:after
 (first)' must mean the backend called FIRST even when FIRST is also a Lisp
 function. Use ~ or a variable in the *config*, not here."
-  `(register ',name
-             ,@(loop for (key value) on keys by #'cddr
-                     append (list key
-                                  ;; :lisp is the one key that is evaluated, so a
-                                  ;; lambda can be written inline. Everything else
-                                  ;; is data -- (:after (first)) must mean backend
-                                  ;; FIRST, not CL's FIRST.
-                                  (if (eq key :lisp) value `',value)))))
+  `(register ',name ,@(key-arguments keys)))
+
+(defun key-arguments (keys)
+  "The key list of a backend form, every value literal but :lisp, which is code."
+  (loop for (key value) on keys by #'cddr
+        append (list key (if (eq key :lisp) value `',value))))

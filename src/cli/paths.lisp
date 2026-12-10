@@ -36,13 +36,14 @@ standard input -- a config with no name has nothing to come back to."
       (namestring (or (probe-file file) (merge-pathnames file))))))
 
 (defun prepare (options)
-  "The one place the derived paths are decided, so a backend reads them from its
-own environment instead of re-deriving them."
-  (setf shtar.run:*env*
-        (list (format nil "SHTAR_DIR=~a" (shtar-directory options))
-              (format nil "SHTAR_BACKEND_DIR=~a" (backend-directory options)))
+  "Decide every derived path once, for the backends and for this run."
+  (setf shtar.run:*env* (backend-environment options)
         *record-path* (unless (getf options :no-record) (record-file options))
         *record-key* (config-identity options)
         *include-path* (mapcar #'as-directory
                                (split-path (lib-directory options))))
   (values))
+
+(defun backend-environment (options)
+  (list (format nil "SHTAR_DIR=~a" (shtar-directory options))
+        (format nil "SHTAR_BACKEND_DIR=~a" (backend-directory options))))

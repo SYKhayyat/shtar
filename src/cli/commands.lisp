@@ -1,10 +1,27 @@
 (in-package :shtar.cli)
 
-(defun print-usage ()
+(defparameter *commands*
+  '((:help . print-usage) (:version . print-version) (:backends . list-backends)
+    (:emit . run-emit) (:adopt . run-adopt) (:check . run-check)
+    (:sync . run-sync))
+  "The verbs the tool itself spells; any other word is a config function.")
+
+(defun dispatch (arguments)
+  "Read the command line, prepare the paths, and run the verb."
+  (multiple-value-bind (verb options) (parse arguments)
+    (prepare options)
+    (let ((command (cdr (assoc verb *commands*))))
+      (cond (command (funcall command options))
+            (verb (config-command verb options))
+            (t (print-usage))))))
+
+(defun print-usage (options)
+  (declare (ignore options))
   (format t "~a" *usage*)
   0)
 
-(defun print-version ()
+(defun print-version (options)
+  (declare (ignore options))
   (format t "shtar 0.1.0~%")
   0)
 

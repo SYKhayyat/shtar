@@ -406,7 +406,9 @@ is not a statement is somebody else's job -- usually yours, six lines of config.
 * Files
 
 One folder is one concept and one package; a file in it is one small piece of
-that concept, and each folder depends only on the folders above it.
+that concept, and each folder depends only on the folders above it. No file runs
+past 100 lines and no function past 10, and `make shape` fails the build when one
+does.
 
 | folder            | what it is                                                   |
 |-------------------+--------------------------------------------------------------|
@@ -435,7 +437,8 @@ that concept, and each folder depends only on the folders above it.
 
 #+begin_src sh
 ./shtar check --dir . --config example/config.lisp   # development, via sbcl
-make test                                            # unit, end to end, and the src/ line budget
+make test                                            # unit, end to end, the shape check, the src/ line budget
+make shape                                           # no file over 100 lines, no function over 10
 make image                                           # ./shtar-core, no ASDF at startup
 ./shtar-core --end-runtime-options check             # 7 ms, not 900 ms
 #+end_src

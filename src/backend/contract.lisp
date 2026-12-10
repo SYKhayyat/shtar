@@ -16,11 +16,22 @@ compiled here, once; a symbol stays late-bound so redefining it still works."
   (and (gethash key *backends*)
        (equal (gethash key *backend-origin*) (car *site*))))
 
-(defun check-contract (key function run check apply lock)
+(defun check-contract (backend)
   "Reject a backend that says two contradictory things about itself."
-  (when (and function (or run check apply))
+  (check-one-shape backend)
+  (check-lock-answerable backend))
+
+(defun check-one-shape (backend)
+  (when (and (backend-lisp backend)
+             (or (backend-run backend) (backend-check backend)
+                 (backend-apply backend)))
     (fail 'backend-error
-          "backend ~s has both :lisp and commands; a backend is one or the other" key))
-  (when (and (eq lock t) (not (or run function)))
+          "backend ~s has both :lisp and commands; a backend is one or the other"
+          (backend-name backend))))
+
+(defun check-lock-answerable (backend)
+  (when (and (eq (backend-lock backend) t)
+             (not (or (backend-run backend) (backend-lisp backend))))
     (fail 'backend-error
-          "backend ~s says :lock t, which asks its :run command or :lisp function -- and it has neither. Give :lock a template instead, like \"dpkg-query -W -f '${Version}' {1}\"" key)))
+          "backend ~s says :lock t, which asks its :run command or :lisp function -- and it has neither. Give :lock a template instead, like \"dpkg-query -W -f '${Version}' {1}\""
+          (backend-name backend))))

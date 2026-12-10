@@ -13,16 +13,19 @@ lock that cannot be read is a missing fact, and the run goes on."
     (when value (lock-text value))))
 
 (defun read-lock (backend args)
+  "A config error from a lock is still an error; anything else is a missing fact."
+  (handler-case (lock-value backend args)
+    (shtar-error (condition) (error condition))
+    (error () nil)))
+
+(defun lock-value (backend args)
   (let ((lock (backend-lock backend)))
-    (handler-case
-        (cond
-          ((null lock) nil)
-          ((and (eq lock t) (backend-lisp backend))
-           (funcall (backend-lisp backend) :lock args))
-          ((or (stringp lock) (eq lock t)) (command-lock backend args))
-          (t (funcall (resolve-function lock :lock (backend-name backend)) args)))
-      (shtar-error (condition) (error condition))
-      (error () nil))))
+    (cond
+      ((null lock) nil)
+      ((and (eq lock t) (backend-lisp backend))
+       (funcall (backend-lisp backend) :lock args))
+      ((or (stringp lock) (eq lock t)) (command-lock backend args))
+      (t (funcall (resolve-function lock :lock (backend-name backend)) args)))))
 
 (defun command-lock (backend args)
   (let ((command (command-for backend :lock args)))

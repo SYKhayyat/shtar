@@ -1,11 +1,15 @@
 SBCL ?= sbcl
 SBFLAGS = --noinform --non-interactive --disable-debugger
 
-.PHONY: all test unit e2e budget image clean
+.PHONY: all test unit e2e shape budget image clean
 
 all: test
 
-test: unit e2e budget
+test: unit e2e shape budget
+
+# One concept per file, and a definition short enough to read at a glance.
+shape:
+	$(SBCL) $(SBFLAGS) --load test/shape-test.lisp
 
 # The core stays small: a feature that does not fit is a module in lib/.
 budget:

@@ -1,5 +1,3 @@
-;;;; One statement: probe, and apply what is missing.
-
 (in-package :shtar.engine)
 
 (defun guarded-sync (backend statement table)
@@ -35,15 +33,16 @@
 (defun attempt-with-retry (statement backend)
   "Apply, and apply again while :retry allows it and the failure looks retryable
 (a backend's own command failed, not a config error)."
-  (let ((attempts (1+ (or (backend-retry backend) 0)))
-        (attempt 0)
-        (state :failed)
-        (detail nil))
-    (loop
-      (incf attempt)
-      (multiple-value-setq (state detail) (enact statement))
-      (when (or (not (eq state :failed)) (>= attempt attempts)) (return)))
+  (multiple-value-bind (state detail attempt) (attempt-loop statement backend)
     (attempt-result statement detail attempt state)))
+
+(defun attempt-loop (statement backend)
+  (let ((attempts (1+ (or (backend-retry backend) 0)))
+        (attempt 0) (state :failed) (detail nil))
+    (loop (incf attempt)
+          (multiple-value-setq (state detail) (enact statement))
+          (when (or (not (eq state :failed)) (>= attempt attempts))
+            (return (values state detail attempt))))))
 
 (defun attempt-result (statement detail attempt state)
   (cond

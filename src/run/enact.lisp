@@ -1,12 +1,14 @@
+;;;; Making a statement true. A failed apply whose program is not on this machine
+;;;; is a :skip, not a failure: a config travels, and arriving where apt does not
+;;;; exist is what travelling means. A manager that is here and said no is still a
+;;;; failure. What says `this machine has no such manager' is that the check and
+;;;; the apply are both gone -- `dpkg' and `apt-get' with neither present. One
+;;;; absent program (`mkdir' off PATH) is a broken machine and stays a failure.
+
 (in-package :shtar.run)
 
 (defun enact (statement)
-  "Make STATEMENT true (or, when inverted, untrue). Returns (values state detail)
-where state is :changed, :failed, :skipped or :drift.
-
-A failed apply whose program is not on this machine is a :skip, not a failure:
-a config is a thing that travels, and arriving where apt does not exist is what
-travelling means. A manager that is here and said no is still a failure."
+  "Make STATEMENT true (or, when inverted, untrue). Values: state and detail."
   (let* ((backend (find-backend (stmt-backend statement)))
          (action (if (stmt-inverted statement) :revert :apply))
          (command (command-for backend action (stmt-args statement))))
@@ -26,22 +28,24 @@ travelling means. A manager that is here and said no is still a failure."
 
 (defun enact-command (backend action statement command)
   (multiple-value-bind (done detail) (perform backend action (stmt-args statement))
-    (let ((absent (and (not done) (absent-manager-p backend action statement))))
-      (cond
-        (done (values :changed (or detail command)))
-        (absent (values :skipped
-                        (format nil "this machine has no ~a, so ~a was not attempted"
-                                absent command)))
-        (t (values :failed (or detail
-                               (format nil "backend ~s said no"
-                                       (stmt-backend statement)))))))))
+    (if done
+        (values :changed (or detail command))
+        (failed-or-skipped backend action statement command detail))))
+
+(defun failed-or-skipped (backend action statement command detail)
+  "A manager this machine does not have skips; a manager that said no fails."
+  (let ((absent (absent-manager-p backend action statement)))
+    (if absent
+        (values :skipped
+                (format nil "this machine has no ~a, so ~a was not attempted"
+                        absent command))
+        (values :failed (or detail (said-no statement))))))
+
+(defun said-no (statement)
+  (format nil "backend ~s said no" (stmt-backend statement)))
 
 (defun absent-manager-p (backend action statement)
-  "The program this backend is missing, when it is missing at *both* ends.
-One absent program is a broken machine, not a travelling config: `mkdir` gone from
-PATH is a failure and stays one. What says `this machine has no such manager' is
-that the check and the apply are both gone -- `dpkg` and `apt-get' with neither
-present -- the only thing about a manager a template can be asked."
+  "The program this backend is missing, when it is missing at *both* ends."
   (let* ((args (stmt-args statement))
          (absent-now (missing (command-for backend action args))))
     (and absent-now

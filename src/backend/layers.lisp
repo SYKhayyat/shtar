@@ -6,15 +6,16 @@
   "Order NAMES into layers by the :after declarations.
 Each layer can run at once; layers run in order. A cycle is an error naming the
 backends in it, because a silent arbitrary order is worse than a refusal."
-  (let ((pending (mapcar (lambda (name) (cons name (dependencies name names)))
-                         names))
-        (done '())
-        (result '()))
-    (loop
-      for ready = (ready-names pending done)
-      do (cond ((null ready) (return (finished-layers names done result)))
-               (t (push ready result)
-                  (setf done (append done ready)))))))
+  (let ((pending (mapcar (lambda (name) (cons name (dependencies name names))) names)))
+    (collect-layers names pending)))
+
+(defun collect-layers (names pending)
+  (loop with done = '() with result = '()
+        for ready = (ready-names pending done)
+        do (if (null ready)
+               (return (finished-layers names done result))
+               (progn (push ready result)
+                      (setf done (append done ready))))))
 
 (defun finished-layers (names done result)
   "The layers so far, or an error when some backend never became ready."

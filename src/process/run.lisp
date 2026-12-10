@@ -1,13 +1,21 @@
 ;;;; Run a command and read its output. Nothing outlives the call.
+;;;;
+;;;; Both streams go to one place in the order written, unless STDOUT-ONLY:
+;;;; what :list and :lock read is items, and a manager's warning on stderr is not
+;;;; one. An interrupted run takes its command down with it, or an install
+;;;; continues after the person stopped it.
 
 (in-package :shtar.process)
 
+(defun spawn (command out stderr &key wait)
+  "Start COMMAND. stdout goes to OUT, stderr to STDERR, where NIL discards."
+  (sb-ext:run-program *shell* (list "-c" (format nil "{ ~a ; }" command))
+                      :output out :error stderr :wait wait
+                      :search #+win32 t #-win32 nil
+                      :environment (environment)))
+
 (defun run-sh (command &key stdout-only)
-  "Run COMMAND through *SHELL*. Returns (values output exit-code), both streams in
-the order written unless STDOUT-ONLY: what :list and :lock read is items, and a
-manager's warning on stderr is not one. Nothing outlives this call -- an
-interrupted run takes its command down with it, or an install continues after the
-person stopped it."
+  "Run COMMAND. Values: its output, and its exit code."
   (let ((out (make-string-output-stream)))
     (let ((process (spawn command out (unless stdout-only out) :wait nil)))
       (unwind-protect
@@ -21,20 +29,20 @@ person stopped it."
   (string-trim '(#\Newline #\Space) (get-output-stream-string stream)))
 
 (defun run-sh-with-timeout (command seconds)
-  "Run COMMAND, and stop it if it outstays SECONDS. Returns (values output code
-timed-out-p). A watchdog in this thread, not a second one: one stack to read."
-  (let ((out (make-string-output-stream))
-        (timed-out nil))
+  "Run COMMAND and stop it if it outstays SECONDS. Values: output, code,
+timed-out-p. A watchdog in this thread, not a second one: one stack to read."
+  (let ((out (make-string-output-stream)))
     (let ((process (spawn command out out :wait nil)))
-      (unwind-protect
-           (progn (setf timed-out (await-deadline process seconds))
-                  (stop-or-finish process timed-out)
-                  (timeout-values out process timed-out))
+      (unwind-protect (timed-result out process seconds)
         (abandon process)))))
+
+(defun timed-result (out process seconds)
+  (let ((timed-out (await-deadline process seconds)))
+    (stop-or-finish process timed-out)
+    (timeout-values out process timed-out)))
 
 (defun stop-or-finish (process timed-out)
   (if timed-out (abandon process) (finish-process process)))
-
 (defun timeout-values (out process timed-out)
   ;; Do not wait for the output pipe to close on a timeout: a grandchild that
   ;; outlived the group still holds it.
