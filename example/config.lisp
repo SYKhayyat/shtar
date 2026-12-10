@@ -35,4 +35,4 @@
 
 ;;; Packages, if this machine has apt (it writes them out for you):
 ;;;   (dolist (tool '("ripgrep" "jq")) (apt tool))
-;;;   (absent (apt telnet))
+;;;   (absent (apt "telnet"))
