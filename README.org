@@ -67,7 +67,7 @@ binary, or a wrapper around curl plugs in with no API to learn.
 | `:check`      | exit 0 = the statement is already true                           |
 | `:apply`      | make it true                                                     |
 | `:revert`     | make it untrue; what `(absent ...)` runs                         |
-| `:list`       | one item per line, everything this backend provides              |
+| `:list`       | one item per line on stdout, everything this backend provides    |
 | `:run`        | the command that receives the action word instead of templates   |
 | `:lisp`       | a function of (action, args) instead of any command              |
 | `:after`      | backend names that must finish first                             |
@@ -75,7 +75,7 @@ binary, or a wrapper around curl plugs in with no API to learn.
 | `:when`       | a function of the statement: does it belong on this machine now?  |
 | `:retry`      | how many extra attempts a failed apply earns                     |
 | `:on-failure` | a function of (statement, result) returning `:continue` or `:stop` |
-| `:timeout`    | seconds a statement may take before it is abandoned and killed    |
+| `:timeout`    | seconds a statement may take before it is killed, tree and all    |
 | `:lock`       | what a statement resolved to: a template, a function of the args, or `t` (ask `:run` / `:lisp`) |
 
 Placeholders in templates: `{}` or `{*}` is every argument, `{1}` `{2}` are
@@ -107,6 +107,25 @@ has no shell form`, because there is nothing to carry to a machine without shtar
 The gain: no process per statement (it works with an empty `PATH`), a list that is
 already a list, failures that can explain themselves, and an exact `:timeout`.
 
+**A warning on stderr is not an item.** `:list` is read from stdout alone, and so
+is `:lock`: managers warn ("package is in a weird state"), and a warning merged
+into the item list is a name `--prune` would try to remove.
+
+**`:timeout` stops the work, not just the waiting.** A command runs in a shell, so
+the work is a tree -- `sudo apt-get install` is a grandchild, and it holds the
+package lock. The timeout therefore signals the process *group* (SBCL gives every
+child one of its own), and the install dies with the shell that started it.
+Interrupting shtar does the same, which is why Ctrl-C is one line and exit `130`
+instead of an install that carries on after you stopped it.
+
+**A manager this machine does not have is a skip, not a failure.** A config is a
+thing that travels: `(apt "ripgrep")` read on a Fedora box, or `(brew "jq")` on
+Linux, is a line with nothing to do here, so `sync` prints `[skip]` with the
+program it looked for and exits 0. What decides it is that the backend is missing
+at *both* ends -- its check and its apply are not on this machine -- because one
+absent program is a broken machine rather than a travelling config, and stays a
+failure.
+
 * The record: deleting a line takes the thing back out
 
 The config says what shall be; it cannot say what used to be. So shtar keeps a
@@ -134,7 +153,9 @@ has and the file does not name -- for apt, that is the whole system.
 It lives outside the config directory on purpose: the config is meant for git,
 and what one machine installed is not a fact about another. It is read with
 `*read-eval*` off and written by rename, so a crash leaves the old record or the
-new one. An unreadable record stops the run (exit 3) rather than guessing.
+new one. It is written *as the run goes* too, after each statement it makes true
+and not once at the end: Ctrl-C on a slow manager is how a sync usually ends
+early, and a record written at the end would forget everything that run installed. An unreadable record stops the run (exit 3) rather than guessing.
 
 A backend whose line is gone and that has no `:revert` is reported `[forg]`: left
 in place and dropped from the record. One whose backend file is gone is skipped
@@ -209,7 +230,8 @@ earlier ones), `--lib-dir PATH` (the same, for `include`; default `<dir>/lib`),
 `--prune`, `--record PATH`, `--no-record`.
 
 Exit codes: `0` fine, `1` something unsatisfied or failed, `2` your file or a
-backend is wrong, `3` the machine refused, `4` shtar broke.
+backend is wrong, `3` the machine refused, `4` shtar broke, `130` you interrupted
+it.
 
 * One rule about functions
 
@@ -383,22 +405,28 @@ is not a statement is somebody else's job -- usually yours, six lines of config.
 
 * Files
 
-| file                  | what it is                                              |
-|-----------------------+---------------------------------------------------------|
-| `src/conditions.lisp` | the three error classes and the file:line they carry    |
-| `src/template.lisp`   | `{}` `{N}` `~` expansion, shell quoting, json escaping  |
-| `src/statement.lisp`  | the statement struct, the recorded list, verb interning |
-| `src/sexp.lisp`       | reading and evaluating a file, with positions           |
-| `src/verbs.lisp`      | `absent`, `include` -- the two builtins                 |
-| `src/backend.lisp`    | backend struct, `defbackend`, loading, `:after` layers  |
-| `src/run.lisp`        | the only code that starts a process                     |
-| `src/record.lisp`     | what shtar installed, per config: the record and its file |
-| `src/parallel.lisp`   | threads                                                  |
-| `src/hook.lisp`       | events and who hears them                                |
-| `src/engine.lisp`     | check / sync / prune / adopt / the policies              |
-| `src/report.lisp`     | the `[ ok ]` lines and the summary                      |
-| `src/render.lisp`     | emit: the `sh` and `sexp` renderers, and `defrenderer`   |
-| `src/cli.lisp`        | arguments, paths, exit codes, commands by name           |
+One folder is one concept and one package; a file in it is one small piece of
+that concept, and each folder depends only on the folders above it.
+
+| folder            | what it is                                                   |
+|-------------------+--------------------------------------------------------------|
+| `src/conditions/` | the error family and the file:line they carry                |
+| `src/functions/`  | a function-valued key: symbol, function, or inline lambda     |
+| `src/text/`       | `{}` `{N}` `~` expansion, shell quoting, json escaping        |
+| `src/statement/`  | the statement struct, the recorded list, verb interning       |
+| `src/reader/`     | reading and evaluating a file, with positions                 |
+| `src/backend/`    | backend struct, `defbackend`, loading, `:after` layers        |
+| `src/process/`    | the only code that starts a process, and the only code that kills one |
+| `src/presence/`   | is the program this command names on this machine at all      |
+| `src/run/`        | a statement becomes a command, and its answer comes back      |
+| `src/record/`     | what shtar installed, per config: the record and its file     |
+| `src/render/`     | emit: the `sh` and `sexp` renderers, and `defrenderer`        |
+| `src/parallel/`   | threads                                                       |
+| `src/hook/`       | events and who hears them                                     |
+| `src/engine/`     | check / sync / prune / adopt / the policies                   |
+| `src/report/`     | the `[ ok ]` lines and the summary                            |
+| `src/config/`     | the config language: its package, builtins, and vocabulary    |
+| `src/cli/`        | arguments, paths, exit codes, commands by name                |
 | `backends/*.lisp`     | backends: apt pacman brew flatpak npm pipx cargo github gsettings symlink dir file service pipe |
 | `lib/*.lisp`          | modules: guard, history, edit                             |
 | `example/config.lisp` | a config that uses them                                 |
@@ -407,7 +435,7 @@ is not a statement is somebody else's job -- usually yours, six lines of config.
 
 #+begin_src sh
 ./shtar check --dir . --config example/config.lisp   # development, via sbcl
-make test                                            # unit, end to end, and src/ under 2000 lines
+make test                                            # unit, end to end, and the src/ line budget
 make image                                           # ./shtar-core, no ASDF at startup
 ./shtar-core --end-runtime-options check             # 7 ms, not 900 ms
 #+end_src

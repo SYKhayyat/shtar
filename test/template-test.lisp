@@ -7,7 +7,7 @@
 
 (asdf:load-system :shtar)
 
-(in-package :shtar.template)
+(in-package :shtar.text)
 
 (defvar *failures* 0)
 (defvar *checks* 0)

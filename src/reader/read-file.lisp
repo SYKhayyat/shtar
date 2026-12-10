@@ -1,0 +1,34 @@
+(in-package :shtar.reader)
+
+(defun read-and-eval-file (path)
+  "Read PATH form by form and evaluate each in the config package.
+
+Evaluating is the point: the config file is Common Lisp, so `if', `dolist',
+`mapcar', `let', `defun' and `defmacro' work with no feature added. The verbs
+only *record* what was asked for, so evaluating a file never touches the machine."
+  (let ((here (princ-to-string path)))
+    (check-include-cycle here)
+    (push here *include-stack*)
+    (unwind-protect (eval-file-text (slurp path) here)
+      (pop *include-stack*))))
+
+(defun check-include-cycle (here)
+  (when (member here *include-stack* :test #'string=)
+    (fail 'config-error "~a includes itself: ~{~a~^ -> ~}"
+          here (reverse (cons here *include-stack*)))))
+
+(defun eval-file-text (text here)
+  (with-input-from-string (in text)
+    (loop for position = (file-position in)
+          for site = (cons here (line-at text position))
+          for form = (read-form in site)
+          until (eq form :eof)
+          do (eval-form form (find-package :shtar-user) site))))
+
+(defun read-form (in site)
+  (let ((*package* (find-package :shtar-user))
+        (*site* site)
+        (*read-eval* t))
+    (handler-case (read in nil :eof)
+      (error (condition)
+        (fail 'config-error "cannot read a form here: ~a" condition)))))

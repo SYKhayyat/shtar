@@ -1,0 +1,9 @@
+;;;; Pure text: placeholders, quoting, and the strings around them.
+;;;; No I/O, no globals, testable on its own.
+
+(in-package :cl-user)
+
+(defpackage :shtar.text
+  (:use :cl :shtar.conditions)
+  (:export #:expand #:arg-string #:sh-quote #:join-args #:lines #:home-expand
+           #:home #:json-string))

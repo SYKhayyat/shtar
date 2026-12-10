@@ -971,4 +971,127 @@ expect_no_file "and the sync removes it" "$home/marks/c"
 run drop mark zz
 expect_in   "dropping a line that is not there says so" "no line"
 
+section
+### emit sh is a shell script ------------------------------------------------
+# It was not: the sh renderer wrote Lisp comments, so the one artefact meant to
+# carry a config to a machine without shtar would not parse there.
+
+cat > "$cfg/config.lisp" <<'LISP'
+(mark "nine")
+(absent (mark "ten"))
+LISP
+
+run emit sh
+printf '%s\n' "$out" > "$home/emitted.sh"
+if sh -n "$home/emitted.sh" 2>/dev/null; then
+    ok "emit sh is valid shell"
+else
+    bad "emit sh is valid shell"; sh -n "$home/emitted.sh" 2>&1 | head -3
+fi
+mkdir -p "$home/marks" && : > "$home/marks/ten"
+sh "$home/emitted.sh" >/dev/null 2>&1
+expect_file    "and running it makes what the file wants" "$home/marks/nine"
+expect_no_file "and takes out what it no longer wants" "$home/marks/ten"
+
+section
+### :timeout stops the work, not just the waiting ---------------------------
+# A manager is a tree: the shell shtar starts is not the install. Killing the
+# shell left the install running, to finish after shtar had reported failure.
+
+cat > "$cfg/backends/tree.lisp" <<'LISP'
+(defbackend tree
+  :timeout 0.3
+  :check "false"
+  :apply "sh -c 'sleep 2; : > \"$HOME/survived\"'")
+LISP
+printf '(tree "x")\n' > "$cfg/config.lisp"
+
+run sync
+expect_code "a command backend over :timeout fails rather than hanging" 1
+expect_in   "and says it timed out" "timed out"
+sleep 3
+expect_no_file "the command it abandoned was stopped with it" "$home/survived"
+
+section
+### a manager this machine does not have is a skip --------------------------
+# A config is a thing that travels. Arriving where its manager does not exist is
+# not a machine that failed to converge.
+
+cat > "$cfg/backends/ghost.lisp" <<'LISP'
+(defbackend ghost
+  :check  "ghost-query -q {1}"
+  :apply  "ghost-install -y {1}"
+  :revert "ghost-remove -y {1}")
+LISP
+printf '(ghost "x")\n' > "$cfg/config.lisp"
+
+run sync
+expect_code "a line for a manager that is not here is a skip" 0
+expect_in   "and it says which program is missing" "this machine has no ghost-install"
+expect_not_in "and does not claim it installed anything" "[chg ]"
+run check
+expect_code "check still reports the line as missing" 1
+
+section
+### a warning on stderr is not an item --------------------------------------
+# :list output is items. dpkg-query warns on stderr, and stderr was merged into
+# the list, so --prune tried to remove the warning.
+
+cat > "$cfg/backends/noisy.lisp" <<'LISP'
+(defbackend noisy
+  :check  "test -f \"$HOME/pool/{1}\""
+  :list   "echo 'noisy: warning: something odd' >&2; ls \"$HOME/pool\" 2>/dev/null"
+  :revert "rm -f \"$HOME/pool/{1}\"")
+LISP
+mkdir -p "$home/pool" && : > "$home/pool/keep" && : > "$home/pool/gone"
+printf '(noisy "keep")\n' > "$cfg/config.lisp"
+
+run sync --prune
+expect_code   "prune runs" 0
+expect_not_in "a warning on stderr is not treated as an item" "noisy: warning"
+expect_no_file "and the item that really is gone is removed" "$home/pool/gone"
+expect_file   "and the declared one is left alone" "$home/pool/keep"
+
+section
+### the record is written as it goes ----------------------------------------
+# Ctrl-C on a slow manager is how a sync usually ends early. Written once at the
+# end, the record forgot everything the run had installed.
+
+cat > "$cfg/backends/wait.lisp" <<'LISP'
+(defbackend wait
+  :check "false"
+  :apply "sleep 5")
+LISP
+printf '(mark "kept")\n(wait "long")\n' > "$cfg/config.lisp"
+
+( "$SHTAR" sync >/dev/null 2>&1 ) &
+pid=$!
+sleep 1
+kill -9 "$pid" 2>/dev/null
+wait "$pid" 2>/dev/null
+record=$home/.local/state/shtar/record.sexp
+expect_file    "an interrupted sync kept a record" "$record"
+expect_file_in "and it holds what was already made true" "$record" 'kept'
+
+section
+### Ctrl-C is one line and exit 130 -----------------------------------------
+
+cat > "$cfg/backends/slowstop.lisp" <<'LISP'
+(defbackend slowstop
+  :check "false"
+  :apply "sleep 3; : > \"$HOME/after-interrupt\"")
+LISP
+printf '(slowstop "x")\n' > "$cfg/config.lisp"
+
+( "$SHTAR" sync >"$home/int.log" 2>&1 ) &
+pid=$!
+sleep 1
+kill -INT "$pid" 2>/dev/null
+wait "$pid"
+code=$?
+if [ "$code" = 130 ]; then ok "an interrupt exits 130"; else bad "an interrupt exits 130 (exit $code)"; fi
+if grep -qF "Backtrace" "$home/int.log"; then bad "an interrupt is one line, not a backtrace"; else ok "an interrupt is one line, not a backtrace"; fi
+sleep 3
+expect_no_file "and the command it was running was stopped" "$home/after-interrupt"
+
 summary
