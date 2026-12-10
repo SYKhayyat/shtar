@@ -5,7 +5,7 @@
 (defparameter *tags*
   '((:ok . "[ ok ]") (:missing . "[ -- ]") (:changed . "[chg ]")
     (:pruned . "[rm  ]") (:drift . "[drift]") (:unknown . "[ ? ]")
-    (:failed . "[FAIL]"))
+    (:failed . "[FAIL]") (:skipped . "[skip]"))
   "Deliberately plain and fixed-width: the output is read by an eye, and a tag
 that changes width between runs makes a diff of two runs unreadable.")
 
@@ -21,7 +21,7 @@ that changes width between runs makes a diff of two runs unreadable.")
              (state (result-state result)))
         (format stream "~a ~va  ~a~%" (tag state) width (stmt-backend statement) args)
         (when (and (result-detail result)
-                   (member state '(:changed :pruned :failed :drift)))
+                   (member state '(:changed :pruned :failed :drift :skipped)))
           (format stream "       ~a~%" (result-detail result))))))
   (values))
 

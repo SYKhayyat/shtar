@@ -23,6 +23,7 @@
      (:file "run")
      (:file "render")
      (:file "parallel")
+     (:file "hook")
      (:file "engine")
      (:file "report")
      (:file "cli")))))

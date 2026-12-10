@@ -72,6 +72,9 @@ a binary, or a wrapper around curl plugs in with no API to learn.
 | `:after`    | backend names that must finish first                             |
 | `:parallel` | this backend's statements may run concurrently                   |
 | `:once`     | one call for all of its statements, batch style                   |
+| `:when`     | a function of the statement: should it run on this machine, now?   |
+| `:retry`    | how many extra attempts a failed apply earns                       |
+| `:on-failure` | a function of (statement, result) returning `:continue` or `:stop` |
 
 Placeholders in templates: `{}` or `{*}` is every argument, `{1}` `{2}` are
 positions. A leading `~` in an argument becomes `$HOME`. Quote paths in the
@@ -166,6 +169,55 @@ exist -- pluggable, not permissive.
 `emit sexp` is the general case: its output is a valid config, so it reads back
 in unchanged (there is a test that does exactly that), and `shtar emit sexp |
 your-tool` is the escape hatch for every format nobody has written yet.
+
+* Policies: your opinion, not the tool's
+
+Four decisions belong to whoever is writing the file, not to the tool, so the
+tool asks instead of deciding:
+
+#+begin_src lisp
+(defbackend debian-packages
+  :check  "dpkg -s {1}"
+  :apply  "sudo apt-get install -y {1}"
+  :retry  3                  ; a flaky mirror gets three more tries
+  :when   on-debian          ; asked at run time, per statement
+  :on-failure stop-the-train)
+
+(defun on-debian (statement)
+  (declare (ignore statement))
+  (probe-file "/etc/debian_version"))
+
+(defun stop-the-train (statement result)
+  (declare (ignore statement result))
+  :stop)                     ; the rest of this backend is skipped, and says so
+#+end_src
+
+A skipped statement prints as `[skip]` with the reason, never as a failure, and
+never silently.
+
+* Hooks: events, and who hears them
+
+Where four policies are *decisions* whose return value matters, hooks are
+*notices* whose return value does not. Every function attached runs; one broken
+hook cannot stop the others or the run.
+
+| event | when | arguments |
+|-------+------+-----------|
+| `:statement-ok` | a statement was already true | statement |
+| `:statement-changed` | an apply succeeded | statement, the command |
+| `:statement-failed` | an apply failed | statement, the reason |
+| `:sync-finished` | the run ended, whatever happened | the result list |
+
+#+begin_src lisp
+(add-hook :statement-failed 'shout)
+(defun shout (statement detail)
+  (format *error-output* "!! ~a: ~a~%" (statement-backend statement) detail))
+#+end_src
+
+Symbols are stored, not function objects, and adding the same symbol twice
+replaces rather than accumulates -- so a config evaluated twice runs your hook
+once. `(hook-names)` and `(hooks :statement-failed)` are callable from the config
+like anything else.
 
 * Parallelism
 

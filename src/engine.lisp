@@ -52,19 +52,46 @@ is split so each of its statements gets its own thread."
         (setf collected (append collected per-group))))
     (mapcar #'cdr (stable-sort collected #'< :key #'car))))
 
+;;; --- policies: the opinions the engine would otherwise hold --------------
+
+(defun policy-function (backend designator what)
+  "DESIGNATOR as a function, or a config error naming the backend and the policy.
+A policy is a function *the config defines*, so the tool never guesses what your
+opinion is -- it asks it."
+  (cond
+    ((null designator) nil)
+    ((functionp designator) designator)
+    ((and (symbolp designator) (fboundp designator)) (symbol-function designator))
+    (t (fail 'config-error
+             "backend ~s names ~s for ~(~a~), but the config defines no such function"
+             (backend-name backend) designator what))))
+
+(defun applies-p (backend statement)
+  "Whether :when says this statement belongs on this machine, now."
+  (let ((decide (policy-function backend (backend-when backend) :when)))
+    (or (null decide) (and (funcall decide statement) t))))
+
+(defun stop-requested-p (backend statement result)
+  "Whether :on-failure says to leave the rest of this backend alone."
+  (let ((decide (policy-function backend (backend-on-failure backend) :on-failure)))
+    (and decide (eq :stop (funcall decide statement result)))))
+
 ;;; --- check ---------------------------------------------------------------
 
 (defun check-group (group)
   (mapcar (lambda (pair)
             (let* ((statement (cdr pair))
+                   (backend (find-backend (stmt-backend statement)))
                    (*site* (stmt-site statement)))
               (handler-case
               (cons (car pair)
                     (make-result statement
-                                 (case (probe statement)
-                                   (:satisfied :ok)
-                                   (:missing :missing)
-                                   (t :unknown))
+                                 (cond
+                                   ((not (applies-p backend statement)) :skipped)
+                                   (t (case (probe statement)
+                                        (:satisfied :ok)
+                                        (:missing :missing)
+                                        (t :unknown))))
                                  nil))
                 (shtar-error (e) (cons (car pair) (make-result statement :failed (princ-to-string e)))))))
           (cdr group)))
@@ -74,13 +101,38 @@ is split so each of its statements gets its own thread."
 
 ;;; --- sync ----------------------------------------------------------------
 
+(defun attempt-with-retry (index statement backend)
+  "Apply, and apply again while :retry allows it and the failure looks retryable
+(a backend's own command failed, not a config error)."
+  (let ((attempts (1+ (or (backend-retry backend) 0)))
+        (attempt 0)
+        (state :failed)
+        (detail nil))
+    (loop
+      (incf attempt)
+      (multiple-value-setq (state detail) (enact statement))
+      (when (or (not (eq state :failed)) (>= attempt attempts)) (return)))
+    (cond
+      ((eq state :changed)
+       (run-hooks :statement-changed statement detail)
+       (cons index (make-result statement :changed
+                                (if (> attempt 1)
+                                    (format nil "~a (attempt ~a)" detail attempt)
+                                    detail))))
+      (t (run-hooks :statement-failed statement detail)
+         (cons index (make-result statement state detail))))))
+
 (defun sync-one (index statement)
-  (let ((*site* (stmt-site statement)))
+  (let* ((*site* (stmt-site statement))
+         (backend (find-backend (stmt-backend statement))))
     (handler-case
-        (if (eq (probe statement) :satisfied)
-            (cons index (make-result statement :ok nil))
-            (multiple-value-bind (state detail) (enact statement)
-              (cons index (make-result statement state detail))))
+        (cond
+          ((not (applies-p backend statement))
+           (cons index (make-result statement :skipped "skipped: :when said not here")))
+          ((eq (probe statement) :satisfied)
+           (run-hooks :statement-ok statement)
+           (cons index (make-result statement :ok nil)))
+          (t (attempt-with-retry index statement backend)))
       (shtar-error (e) (cons index (make-result statement :failed (princ-to-string e)))))))
 
 (defun once-group (backend pairs)
@@ -111,14 +163,29 @@ config file, an atomic ruleset. One process, one exit code, reported per line."
                                               (if (zerop i) detail nil))))))))))
 
 (defun sync-group (group)
+  "One backend's statements, in file order. :on-failure can end the group early;
+what is left is reported as skipped rather than quietly dropped."
   (let ((backend (find-backend (car group))))
     (if (backend-once backend)
         (once-group backend (cdr group))
-        (mapcar (lambda (pair) (sync-one (car pair) (cdr pair))) (cdr group)))))
+        (loop with stopped = nil
+              for pair in (cdr group)
+              for result = (if stopped
+                               (cons (car pair)
+                                     (make-result (cdr pair) :skipped
+                                                  "not attempted: an earlier statement asked to stop"))
+                               (sync-one (car pair) (cdr pair)))
+              collect result
+              when (and (not stopped)
+                        (eq (result-state (cdr result)) :failed)
+                        (stop-requested-p backend (cdr pair) (cdr result)))
+                do (setf stopped t)))))
 
 (defun sync-all (statements &key prune)
   (let ((results (run-phases statements #'sync-group)))
-    (if prune (append results (prune statements)) results)))
+    (when prune (setf results (append results (prune statements))))
+    (run-hooks :sync-finished results)
+    results))
 
 ;;; --- prune ---------------------------------------------------------------
 

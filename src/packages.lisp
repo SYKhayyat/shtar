@@ -33,6 +33,7 @@
   (:export #:backend #:backend-name #:backend-check #:backend-apply
            #:backend-revert #:backend-list #:backend-run
            #:backend-after #:backend-parallel #:backend-once
+           #:backend-when #:backend-retry #:backend-on-failure
            #:register #:find-backend #:load-backends #:backend-names
            #:layers #:*backends* #:*backend-dir*))
 
@@ -40,6 +41,11 @@
 (defpackage :shtar.run
   (:use :cl :shtar.conditions :shtar.template :shtar.statement :shtar.backend)
   (:export #:run-sh #:command-for #:probe #:enact #:items #:succeeded #:*env*))
+
+;;; Events, and who hears them. No dependency on the engine, so both can use it.
+(defpackage :shtar.hook
+  (:use :cl)
+  (:export #:add-hook #:remove-hook #:run-hooks #:hooks #:hook-names))
 
 ;;; The output half of emit: formats, and how to add one.
 (defpackage :shtar.render
@@ -57,7 +63,7 @@
 ;;; check / sync / emit / prune / adopt, expressed over statements.
 (defpackage :shtar.engine
   (:use :cl :shtar.conditions :shtar.template :shtar.statement
-        :shtar.backend :shtar.run :shtar.parallel)
+        :shtar.backend :shtar.run :shtar.parallel :shtar.hook)
   (:export #:result #:make-result #:result-stmt #:result-state #:result-detail
            #:check-all #:sync-all #:emit-sh #:prune #:adopt #:*jobs*))
 

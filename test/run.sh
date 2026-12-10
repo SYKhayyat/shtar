@@ -34,6 +34,7 @@ expect_not_in() {
     if printf '%s' "$out" | grep -qF -- "$2"; then bad "$1 (found '$2')"; else ok "$1"; fi
 }
 expect_file()     { if [ -e "$2" ]; then ok "$1"; else bad "$1 ($2 missing)"; fi }
+expect_file_in()  { if grep -qF -- "$3" "$2" 2>/dev/null; then ok "$1"; else bad "$1 ($3 not in $2)"; cat "$2" 2>/dev/null; fi }
 expect_no_file()  { if [ -e "$2" ]; then bad "$1 ($2 still there)"; else ok "$1"; fi }
 expect_lines() {  # label file count
     n=$(wc -l < "$2" 2>/dev/null || echo 0)
@@ -486,6 +487,101 @@ out=$(cat "$tmp/piped.lisp" | "$shtar" check --config - 2>&1)
 code=$?
 expect_code "a config can be read from stdin" 1
 expect_in   "and it is read" "fromstdin"
+
+### policies: the opinions the engine no longer holds for you -------------
+
+cat > "$cfg/backends/tries.lisp" <<'LISP'
+(defbackend tries
+  :retry 4
+  :check "test -f \"$HOME/ok\""
+  :apply "n=$(cat \"$HOME/tries\" 2>/dev/null || echo 0); n=$((n+1)); echo $n > \"$HOME/tries\"; [ \"$n\" -ge 3 ] && : > \"$HOME/ok\"")
+LISP
+printf '(tries "x")\n' > "$cfg/config.lisp"
+run sync
+expect_code "a backend that fails twice and succeeds runs" 0
+expect_in   ":retry allowed the retries" "attempt 3"
+expect_file "and it did eventually apply" "$home/ok"
+
+cat > "$cfg/backends/guarded.lisp" <<'LISP'
+(defbackend guarded
+  :check "false"
+  :apply ": > \"$HOME/should-not-exist\""
+  :when  not-this-machine)
+LISP
+cat > "$cfg/config.lisp" <<'LISP'
+(guarded "x")
+
+(defun not-this-machine (statement)
+  (declare (ignore statement))
+  nil)
+LISP
+run sync
+expect_code "a statement :when declines is not a failure" 0
+expect_in   "and is reported as skipped" "[skip]"
+expect_no_file "and nothing was run for it" "$home/should-not-exist"
+
+cat > "$cfg/config.lisp" <<'LISP'
+(guarded "x")
+LISP
+run sync
+expect_code ":when naming an undefined function is a config error" 1
+expect_in   "and says what is missing" "defines no such function"
+
+cat > "$cfg/backends/halt.lisp" <<'LISP'
+(defbackend halt
+  :check "false"
+  :apply "false"
+  :on-failure stop-it)
+LISP
+cat > "$cfg/config.lisp" <<'LISP'
+(halt "one")
+(halt "two")
+
+(defun stop-it (statement result)
+  (declare (ignore statement result))
+  :stop)
+LISP
+run sync
+expect_code ":on-failure :stop syncs and reports" 1
+expect_in   "the first statement failed" "[FAIL]"
+expect_in   "the second was skipped rather than run" "not attempted"
+
+### hooks ------------------------------------------------------------------
+
+cat > "$cfg/backends/mk.lisp" <<'LISP'
+(defbackend mk
+  :check "test -f \"$HOME/made/{1}\""
+  :apply "mkdir -p \"$HOME/made\" && : > \"$HOME/made/{1}\"")
+LISP
+cat > "$cfg/config.lisp" <<'LISP'
+(mk "a")
+(mk "b")
+
+(add-hook :statement-changed 'record-change)
+(add-hook :sync-finished 'record-end)
+
+(defun record-change (statement detail)
+  (declare (ignore detail))
+  (with-open-file (s (merge-pathnames "events.log" (concatenate 'string (sb-ext:posix-getenv "HOME") "/"))
+                     :direction :output :if-exists :append :if-does-not-exist :create)
+    (format s "changed: ~a~%" (statement-backend statement))))
+
+(defun record-end (results)
+  (with-open-file (s (merge-pathnames "events.log" (concatenate 'string (sb-ext:posix-getenv "HOME") "/"))
+                     :direction :output :if-exists :append :if-does-not-exist :create)
+    (format s "finished: ~a result(s)~%" (length results))))
+
+(defun list-hooks () (format nil "~{~a~^, ~}" (hook-names)))
+LISP
+run sync
+expect_code "a sync with hooks runs" 0
+expect_lines "each change was announced, and the end once" "$home/events.log" 3
+expect_file_in "the change hook saw the statement" "$home/events.log" "changed: mk"
+expect_file_in "the end hook saw the results" "$home/events.log" "finished: 2 result(s)"
+
+run list-hooks
+expect_code "the hook names are visible from the config" 0
+expect_in   "and they are the ones attached" "statement-changed"
 
 ### summary ---------------------------------------------------------------
 

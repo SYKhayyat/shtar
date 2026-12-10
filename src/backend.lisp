@@ -15,13 +15,18 @@
 ;;; would rather not write one.
 (defstruct (backend (:constructor make-backend
                                   (&key name check apply revert list run
-                                        after parallel once)))
+                                        after parallel once
+                                        when retry on-failure)))
   (name "" :read-only t)
   check apply revert list      ; templates with {} {1}.. -- sugar
   run                          ; the command that receives the action word
   after                        ; backend names that must finish first
   parallel                     ; statements of this backend may run together
-  once)                        ; one call for all of its statements, batch style
+  once                         ; one call for all of its statements, batch style
+  ;; The four opinions the engine would otherwise hold on your behalf.
+  when                         ; (function of the statement) -> should it run here?
+  retry                        ; how many extra attempts an apply failure earns
+  on-failure)                  ; (function of statement and result) -> :continue or :stop
 
 (defvar *backends* (make-hash-table :test 'equal))
 (defvar *backend-origin* (make-hash-table :test 'equal)
@@ -30,7 +35,8 @@ mistake: a second definition in the *same* file is an error, one further along
 the search path replaces what it shadows.")
 (defvar *backend-dir* nil)
 
-(defun register (name &key check apply revert list run after parallel once)
+(defun register (name &key check apply revert list run after parallel once
+                       when retry on-failure)
   "Add a backend and make it callable in the config file."
   (let ((key (string-downcase (string name))))
     (let ((previous (gethash key *backends*)))
@@ -44,7 +50,8 @@ the search path replaces what it shadows.")
     (setf (gethash key *backends*)
           (make-backend :name key :check check :apply apply :revert revert
                         :list list :run run :after after
-                        :parallel parallel :once once)
+                        :parallel parallel :once once
+                        :when when :retry retry :on-failure on-failure)
           (gethash key *backend-origin*) (car shtar.conditions:*site*))
     (shtar.statement:define-verb! name)
     key))

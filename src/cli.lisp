@@ -28,6 +28,11 @@ options
   --prune            sync only: remove what a :list backend has and the file does not
   --help, --version
 
+A backend may also name functions from your config for the decisions the tool
+would otherwise make for you: :when, :retry, :on-failure. Events (:statement-ok,
+:statement-changed, :statement-failed, :sync-finished) are announced to whatever
+your config attached with ADD-HOOK.
+
 A backend file is four commands in one place:
 
   (defbackend apt
