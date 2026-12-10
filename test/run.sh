@@ -41,6 +41,24 @@ expect_lines() {  # label file count
     if [ "$n" -eq "$3" ]; then ok "$1"; else bad "$1 ($n lines in $2, wanted $3)"; cat "$2" 2>/dev/null; fi
 }
 
+# Each section starts from the shipped backends plus MARK, and nothing else.
+# A fixture that a section only creates for its own test can therefore never leak
+# into the next one -- which is exactly how a deliberately broken backend once
+# made three later checks fail for no reason.
+reset_backends() {
+    rm -rf "$cfg/backends"
+    mkdir -p "$cfg/backends"
+    cp "$root"/backends/*.lisp "$cfg/backends/"
+    cp "$root"/backends/pipe.sh "$cfg/backends/pipe.sh"
+    cat > "$cfg/backends/mark.lisp" <<'LISP'
+(defbackend mark
+  :check  "test -f \"$HOME/marks/{1}\""
+  :apply  "mkdir -p \"$HOME/marks\" && echo {1} >> \"$HOME/apply.log\" && : > \"$HOME/marks/{1}\""
+  :revert "rm -f \"$HOME/marks/{1}\"")
+LISP
+}
+
+reset_backends
 ### backends ---------------------------------------------------------------
 
 cat > "$cfg/backends/mark.lisp" <<'LISP'
@@ -89,6 +107,7 @@ cat > "$cfg/backends/pipe.lisp" <<'LISP'
 LISP
 cp "$root/backends/pipe.sh" "$cfg/backends/pipe.sh"
 
+reset_backends
 ### check is a probe, sync acts --------------------------------------------
 
 cat > "$cfg/config.lisp" <<'LISP'
@@ -113,6 +132,7 @@ expect_in   "check reports ok" "[ ok ]"
 run sync
 expect_lines "a second sync changed nothing" "$home/apply.log" 2
 
+reset_backends
 ### absent ----------------------------------------------------------------
 
 cat > "$cfg/config.lisp" <<'LISP'
@@ -127,6 +147,7 @@ run check
 expect_code "absent is satisfied once gone" 0
 expect_in   "absent reads as ok" "[ ok ]"
 
+reset_backends
 ### emit ------------------------------------------------------------------
 
 cat > "$cfg/config.lisp" <<'LISP'
@@ -139,6 +160,7 @@ expect_code "emit exits 0" 0
 expect_in   "emit guards an apply with its check" "if ! {"
 expect_in   "emit inverts an absent statement" "then rm -f"
 
+reset_backends
 ### a broken file says where ----------------------------------------------
 
 cat > "$cfg/config.lisp" <<'LISP'
@@ -159,6 +181,7 @@ run check
 expect_code "an evaluated argument that is unbound is a config error" 2
 expect_in   "and the error explains quoting" "quote"
 
+reset_backends
 ### include ---------------------------------------------------------------
 
 cat > "$cfg/more.lisp" <<'LISP'
@@ -181,8 +204,19 @@ run check
 expect_code "a file that includes itself is an error, not a hang" 2
 expect_in   "and it says so" "includes itself"
 
+reset_backends
 ### parallel across backends, serial within one ---------------------------
 
+cat > "$cfg/backends/slow-a.lisp" <<'LISP'
+(defbackend slow-a
+  :check "false"
+  :apply "sleep 0.4")
+LISP
+cat > "$cfg/backends/slow-b.lisp" <<'LISP'
+(defbackend slow-b
+  :check "false"
+  :apply "sleep 0.4")
+LISP
 cat > "$cfg/config.lisp" <<'LISP'
 (slow-a "1")
 (slow-b "1")
@@ -212,7 +246,20 @@ else
     bad "backends ran one after the other (one=${one}ms, two=${two}ms)"
 fi
 
+reset_backends
 ### :after ----------------------------------------------------------------
+
+cat > "$cfg/backends/first.lisp" <<'LISP'
+(defbackend first
+  :check "false"
+  :apply "echo a >> \"$HOME/order.log\"")
+LISP
+cat > "$cfg/backends/second.lisp" <<'LISP'
+(defbackend second
+  :after (first)
+  :check "false"
+  :apply "echo b >> \"$HOME/order.log\"")
+LISP
 
 rm -f "$home/order.log"
 cat > "$cfg/config.lisp" <<'LISP'
@@ -227,6 +274,7 @@ else
     bad ":after did not order the backends: $(cat "$home/order.log" 2>/dev/null | tr -d '\n')"
 fi
 
+reset_backends
 ### the canonical :run form ----------------------------------------------
 
 cat > "$cfg/config.lisp" <<'LISP'
@@ -239,7 +287,16 @@ expect_code "a :run backend applies" 0
 run check
 expect_code "and is idempotent" 0
 
+reset_backends
 ### prune -----------------------------------------------------------------
+
+cat > "$cfg/backends/pool.lisp" <<'LISP'
+(defbackend pool
+  :check  "test -f \"$HOME/pool/{1}\""
+  :list   "ls \"$HOME/pool\" 2>/dev/null"
+  :revert "rm -f \"$HOME/pool/{1}\""
+  :apply  "mkdir -p \"$HOME/pool\" && : > \"$HOME/pool/{1}\"")
+LISP
 
 mkdir -p "$home/pool"
 : > "$home/pool/alpha"
@@ -255,12 +312,22 @@ expect_file "prune kept the declared item" "$home/pool/alpha"
 expect_no_file "prune removed the undeclared item" "$home/pool/beta"
 expect_in   "prune reports the removal" "rm"
 
+reset_backends
 ### adopt -----------------------------------------------------------------
+
+cat > "$cfg/backends/pool.lisp" <<'LISP'
+(defbackend pool
+  :check  "test -f \"$HOME/pool/{1}\""
+  :list   "ls \"$HOME/pool\" 2>/dev/null"
+  :revert "rm -f \"$HOME/pool/{1}\""
+  :apply  "mkdir -p \"$HOME/pool\" && : > \"$HOME/pool/{1}\"")
+LISP
 
 run adopt pool
 expect_code "adopt exits 0" 0
 expect_in   "adopt prints a statement for what exists" '(pool "alpha")'
 
+reset_backends
 ### the shipped backends, for real ----------------------------------------
 
 cp "$root/backends/dir.lisp" "$root/backends/symlink.lisp" "$root/backends/file.lisp" "$cfg/backends/"
@@ -288,6 +355,7 @@ run sync
 expect_code "editing the source reconverges" 0
 expect_in "a changed copy is a change" "[chg ]"
 
+reset_backends
 ### ordering mistakes and :parallel ---------------------------------------
 
 cat > "$cfg/backends/ring-a.lisp" <<'LISP'
@@ -317,6 +385,7 @@ else
     bad ":parallel did not overlap (one=${wide_one}ms, two=${wide_two}ms)"
 fi
 
+reset_backends
 ### the command line itself -----------------------------------------------
 
 run backends
@@ -330,6 +399,7 @@ expect_in   "and explains the contract" "action word"
 run nonsense
 expect_code "an unknown verb is refused" 2
 
+reset_backends
 ### the rest of the surface is open too -----------------------------------
 
 cat > "$cfg/config.lisp" <<'LISP'
@@ -377,6 +447,7 @@ code=$?
 expect_code "a config can be read from stdin" 1
 expect_in   "and it is read" "fromstdin"
 
+reset_backends
 ### policies: the opinions the engine no longer holds for you -------------
 
 cat > "$cfg/backends/tries.lisp" <<'LISP'
@@ -435,6 +506,7 @@ expect_code ":on-failure :stop syncs and reports" 1
 expect_in   "the first statement failed" "[FAIL]"
 expect_in   "the second was skipped rather than run" "not attempted"
 
+reset_backends
 ### hooks ------------------------------------------------------------------
 
 cat > "$cfg/backends/mk.lisp" <<'LISP'
@@ -472,6 +544,7 @@ run list-hooks
 expect_code "the hook names are visible from the config" 0
 expect_in   "and they are the ones attached" "statement-changed"
 
+reset_backends
 ### a backend that is a Lisp function -------------------------------------
 
 cat > "$cfg/backends/note.lisp" <<'LISP'
@@ -572,6 +645,7 @@ expect_code "a backend cannot be both a function and a command" 2
 expect_in   "and the error says so" "one or the other"
 rm -f "$cfg/backends/both.lisp"
 
+reset_backends
 ### every function-valued key takes an inline lambda ----------------------
 
 cat > "$cfg/backends/anon.lisp" <<'LISP'
