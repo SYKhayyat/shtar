@@ -4,16 +4,17 @@
 * The model
 
 A config file lists statements. A statement is a call to a *backend*. A backend
-is a file holding one command. `shtar sync` asks each statement whether it is
-already true and, if not, runs the backend's apply.
+says how to make that statement true. `shtar sync` asks each statement whether it
+is already true and, if not, makes it so.
 
 That is the whole tool. It ships no knowledge of apt, cargo, git, systemd or
-anything else: there is no vocabulary in here to keep backwards-compatible.
+anything else, and no output format except the two that cannot be written in a
+config file.
 
 * The config file is Common Lisp
 
-Not "a config language that looks like Lisp" -- it is read and *evaluated* by
-the running program, in a package that holds one function per backend. So:
+Not "a config language that looks like Lisp" -- it is read and *evaluated* by the
+running program, in a package holding one function per backend. So:
 
 #+begin_src lisp
 (dolist (path '("~/.local/bin" "~/.local/share/notes"))
@@ -25,14 +26,13 @@ the running program, in a package that holds one function per backend. So:
 (absent (dir "~/.local/share/obsolete"))
 #+end_src
 
-`if`, `when`, `dolist`, `mapcar`, `let`, `defun` and `defmacro` work because
-they are the language, not a feature added on top.
+`if`, `when`, `dolist`, `mapcar`, `let`, `defun` and `defmacro` work because they
+are the language, not a feature added on top.
 
 **The one rule that follows from evaluating:** a verb is a function, so its
 arguments are evaluated. A literal name is a string or a quoted symbol --
 `(apt "ripgrep")` or `(apt 'ripgrep)`, never `(apt ripgrep)`, which asks for the
-value of a variable called `ripgrep`. The error message says so, and says it at
-the line it happened on.
+value of a variable called `ripgrep`. The error says so, at the line it happened.
 
 Evaluating is safe because the verbs only *record*. Reading a file never touches
 the machine; only `sync` does.
@@ -40,7 +40,7 @@ the machine; only `sync` does.
 * A backend
 
 One file in the backend directory, named after the verb. Two ways to write it,
-one meaning:
+one meaning.
 
 #+begin_src lisp
 (defbackend apt
@@ -59,124 +59,32 @@ one meaning:
 #+end_src
 
 The second is the canonical form; the first is sugar that fills in a template.
-Either way a backend is **one command given an action word**, so a shell script,
-a binary, or a wrapper around curl plugs in with no API to learn.
+Either way a backend is **one command given an action word**, so a shell script, a
+binary, or a wrapper around curl plugs in with no API to learn.
 
-| key         | meaning                                                          |
-|-------------+------------------------------------------------------------------|
-| `:check`    | exit 0 = the statement is already true                           |
-| `:apply`    | make it true                                                     |
-| `:revert`   | make it untrue; what `(absent ...)` runs                         |
-| `:list`     | one item per line, everything this backend provides              |
-| `:run`      | the command that receives the action word instead of templates    |
-| `:after`    | backend names that must finish first                             |
-| `:parallel` | this backend's statements may run concurrently                   |
-| `:once`     | one call for all of its statements, batch style                   |
-| `:when`     | a function of the statement: should it run on this machine, now?   |
-| `:retry`    | how many extra attempts a failed apply earns                       |
+| key           | meaning                                                          |
+|---------------+------------------------------------------------------------------|
+| `:check`      | exit 0 = the statement is already true                           |
+| `:apply`      | make it true                                                     |
+| `:revert`     | make it untrue; what `(absent ...)` runs                         |
+| `:list`       | one item per line, everything this backend provides              |
+| `:run`        | the command that receives the action word instead of templates   |
+| `:lisp`       | a function of (action, args) instead of any command              |
+| `:after`      | backend names that must finish first                             |
+| `:parallel`   | this backend's statements may run concurrently                   |
+| `:when`       | a function of the statement: does it belong on this machine now?  |
+| `:retry`      | how many extra attempts a failed apply earns                     |
 | `:on-failure` | a function of (statement, result) returning `:continue` or `:stop` |
-| `:lisp`     | a function of (action, args) instead of a command — see below       |
-| `:timeout`  | seconds a statement may take before it is abandoned and killed      |
+| `:timeout`    | seconds a statement may take before it is abandoned and killed    |
 
 Placeholders in templates: `{}` or `{*}` is every argument, `{1}` `{2}` are
 positions. A leading `~` in an argument becomes `$HOME`. Quote paths in the
 template (`'{2}'`) -- arguments are substituted verbatim.
 
-Every backend runs with `SHTAR_DIR` and `SHTAR_BACKEND_DIR` in its environment,
-so a backend script can find its own directory instead of guessing:
-`:run "sh \"$SHTAR_BACKEND_DIR/pipe.sh\""`.
+Every backend runs with `SHTAR_DIR` and `SHTAR_BACKEND_DIR` in its environment, so
+a backend script can find its own directory: `:run "sh \"$SHTAR_BACKEND_DIR/x.sh\""`.
 
-`--prune` compares a listed item against the *first argument* of each declared
-statement. A backend whose item name differs from its first argument keeps
-everything (nothing is removed), which is the safe direction to be wrong in.
-
-* Verbs
-
-#+begin_src sh
-shtar check            # probe everything, change nothing. exit 1 if unsatisfied
-shtar sync             # probe, then apply what is missing
-shtar sync --prune     # also remove what a :list backend has and the file does not
-shtar emit sh          # print the shell script a sync would run
-shtar emit sexp        # the statement list as config again (it reads back in)
-shtar emit json        # for a program that does not speak Lisp
-shtar adopt apt        # print statements for what apt already provides
-shtar backends         # list the backends it found
-#+end_src
-
-Options: `--config PATH`, `--dir PATH`, `--backend-dir PATH`, `--jobs N`.
-
-Exit codes: `0` fine, `1` something unsatisfied or failed, `2` your file or a
-backend is wrong, `3` the machine refused, `4` shtar broke.
-
-* Every surface is a registry
-
-Four things are extension points, and each is a name looked up at run time, not a
-case in the code:
-
-| what | you add | how |
-|------+--------+-----|
-| a *verb* | a backend | a file in the backend directory, or anywhere on the search path |
-| an *output* | a renderer | `(defrenderer NAME (statements) ...)`, then `shtar emit NAME` |
-| a *report* | a reporter | `(defreporter NAME (results stream) ...)`, then `shtar check --format NAME` |
-| a *command* | a function | `(defun NAME (&rest args) ...)`, then `shtar NAME arg...` |
-
-The last one is the M-x of the program: the config file is evaluated before any
-verb runs, so anything you define there is callable from the command line, gets
-the rest of the command line as strings, and has a string it returns printed.
-That is why there is nothing to wait for: if the tool cannot do something, you
-write it in the config.
-
-#+begin_src lisp
-(defun unpushed ()
-  (format nil "~a statement~:p declared" (length (statements))))
-#+end_src
-
-```
-$ shtar unpushed
-6 statements declared
-```
-
-Backends are also a search path, colon separated, later directories shadowing
-earlier ones -- so your own `~/.config/shtar/backends` can replace a shipped
-backend by defining the same name.
-
-* Renderers: emit is open the same way backends are
-
-A renderer is a function of the statement list. Three ship -- `sh`, `sexp`,
-`json` -- and a config file adds its own next to its statements:
-
-#+begin_src lisp
-(defrenderer markdown (statements)
-  (with-output-to-string (out)
-    (format out "| verb | arguments |~/|---|---|~%")
-    (dolist (s statements)
-      (format out "| ~a | ~{~a~^, ~} | ~a |~%"
-              (statement-backend s) (statement-args s)
-              (if (statement-inverted s) "absent" "present")))))
-#+end_src
-
-```
-$ shtar emit markdown
-| verb | arguments | meaning |
-|---|---|---|
-| dir  | ~/a       | present |
-| dir  | ~/b       | absent  |
-```
-
-The helpers a renderer body gets: `statement-backend`, `statement-args`,
-`statement-inverted`, `statement-site`, `statement-check`, `statement-action`,
-`statement-command`. An unknown format is refused with the list of the ones that
-exist -- pluggable, not permissive.
-
-`emit sexp` is the general case: its output is a valid config, so it reads back
-in unchanged (there is a test that does exactly that), and `shtar emit sexp |
-your-tool` is the escape hatch for every format nobody has written yet.
-
-* The fifth tier: a backend that is a Lisp function
-
-A command backend bottoms out in a shell string, which is why `emit sh` can carry
-it to a machine without shtar. A `:lisp` backend replaces that string with code
-in the same image:
+**A backend may be a Lisp function instead of a command:**
 
 #+begin_src lisp
 (defbackend note
@@ -191,34 +99,92 @@ in the same image:
                                (directory (merge-pathnames "notes/*.*" "~/"))))))))
 #+end_src
 
-The four action words are unchanged; `:check` and `:apply`/`:revert` return a
-boolean (and optionally a second value explaining a failure), `:list` returns a
-list of names instead of lines of text. `arg-string`, `home`, `join-args` and
-`lines` are available in there.
+`:check`, `:apply` and `:revert` return a boolean (optionally with a second value
+explaining a failure); `:list` returns a list of names, not lines of text. The
+price is real and visible: `emit sh` prints `# backend note is a Lisp function: it
+has no shell form`, because there is nothing to carry to a machine without shtar.
+The gain: no process per statement (it works with an empty `PATH`), a list that is
+already a list, failures that can explain themselves, and an exact `:timeout`.
 
-What it costs, stated plainly: **`emit sh` cannot carry it** -- it prints
-`# backend note is a Lisp function: it has no shell form`. What it buys:
+* Verbs
 
-- no process per statement: a `check` of 200 Lisp-backed statements takes
-  milliseconds, and it works with an empty `PATH` where no shell command can run
-- `:list` is a list, not stdout to be re-parsed, so `--prune` stops caring what
-  the first argument looks like
-- a failure can say *why* in words, and `:timeout` becomes exact
+#+begin_src sh
+shtar check            # probe everything, change nothing. exit 1 if unsatisfied
+shtar sync             # probe, then apply what is missing
+shtar sync --prune     # also remove what a :list backend has and the file does not
+shtar emit sh          # the run, as a shell script for a machine without shtar
+shtar emit sexp        # the statements as config again -- it reads back in
+shtar adopt apt        # print statements for what apt already provides
+shtar backends         # list the backends it found
+shtar ANY-OTHER-WORD   # a function your config defines
+#+end_src
 
-`absent` and `:when` and `:on-failure` work on a Lisp backend exactly as they do
-on a command one.
+Options: `--config PATH` (`-` reads standard input), `--dir PATH`,
+`--backend-dir PATH` (a colon separated search path; later directories shadow
+earlier ones), `--prune`.
 
-* Policies: your opinion, not the tool's
+Exit codes: `0` fine, `1` something unsatisfied or failed, `2` your file or a
+backend is wrong, `3` the machine refused, `4` shtar broke.
 
-Four decisions belong to whoever is writing the file, not to the tool, so the
-tool asks instead of deciding:
+* The last verb is the important one
+
+The config is evaluated before any verb runs, so anything you define in it is
+callable from the shell, receives the rest of the command line as strings, and has
+a string it returns printed. That is where everything not in this tool lives:
+
+#+begin_src lisp
+(defun staled ()
+  (format nil "~{~a~^, ~}"
+          (mapcar #'result-backend (remove-if-not (lambda (r) (eq (result-state r) :ok))
+                                                  (check-all (statements))))))
+#+end_src
+
+```
+$ shtar staled
+dir, dir, symlink, pipe
+```
+
+Reports are the same idea: `check` and `sync` print one human shape, and another
+shape is a function you write over `(check-all (statements))` / `(sync-all ...)`.
+
+* Renderers: emit is a registry
+
+A renderer is a function of the statement list. Two ship, and a config adds more:
+
+#+begin_src lisp
+(defrenderer json (statements)
+  (with-output-to-string (out)
+    (format out "[~%")
+    (dolist (s statements)
+      (format out "  {\"backend\":~a,\"args\":[~{~a~^,~}],\"absent\":~a},~%"
+              (json-string (statement-backend s))
+              (mapcar #'json-string
+                      (mapcar (lambda (a) (format nil "~a" a)) (statement-args s)))
+              (if (statement-inverted s) "true" "false")))
+    (format out "]~%")))
+```
+
+`sh` and `sexp` are in the tool because neither can be written in a config file
+without getting something subtly wrong: `sh` because a guard around every apply is
+the whole point, `sexp` because it must be readable by this same program again.
+Everything else -- json, yaml, markdown, a Dockerfile -- is six lines of yours.
+`json-string` is provided because escaping by hand is a silent-corruption bug.
+
+`emit sexp` is the general case: its output is valid config, so it reads back in
+unchanged (there is a test that does exactly that), and `shtar emit sexp |
+your-tool` is the escape hatch for every format nobody has written yet.
+
+* Policies and hooks
+
+Four decisions belong to whoever is writing the file, so the tool asks instead of
+deciding:
 
 #+begin_src lisp
 (defbackend debian-packages
   :check  "dpkg -s {1}"
   :apply  "sudo apt-get install -y {1}"
   :retry  3                  ; a flaky mirror gets three more tries
-  :when   on-debian          ; asked at run time, per statement
+  :when   on-debian          ; asked per statement, at run time
   :on-failure stop-the-train)
 
 (defun on-debian (statement)
@@ -230,19 +196,16 @@ tool asks instead of deciding:
   :stop)                     ; the rest of this backend is skipped, and says so
 #+end_src
 
-A skipped statement prints as `[skip]` with the reason, never as a failure, and
-never silently.
+A skipped statement prints `[skip]` with the reason -- never a failure, never
+silence.
 
-* Hooks: events, and who hears them
-
-Where four policies are *decisions* whose return value matters, hooks are
-*notices* whose return value does not. Every function attached runs; one broken
-hook cannot stop the others or the run.
+Hooks are *notices*, and their return value is ignored, which is why they are a
+separate mechanism from a policy:
 
 | event | when | arguments |
 |-------+------+-----------|
 | `:statement-ok` | a statement was already true | statement |
-| `:statement-changed` | an apply succeeded | statement, the command |
+| `:statement-changed` | an apply succeeded | statement, the detail |
 | `:statement-failed` | an apply failed | statement, the reason |
 | `:sync-finished` | the run ended, whatever happened | the result list |
 
@@ -257,39 +220,54 @@ replaces rather than accumulates -- so a config evaluated twice runs your hook
 once. `(hook-names)` and `(hooks :statement-failed)` are callable from the config
 like anything else.
 
+* The vocabulary a config gets
+
+Statements: `statements`.
+
+Backends: `find-backend`, `backend-names`, `items`.
+
+Text: `arg-string`, `home`, `join-args`, `lines`, `json-string`.
+
+Results: `check-all`, `sync-all`, `prune`, `result-backend`, `result-args`,
+`result-inverted`, `result-state`, `result-detail`.
+
+Hooks: `add-hook`, `hooks`, `hook-names`.
+
 * Parallelism
 
-`check` and `sync` run one thread per backend, so `apt` and `cargo` and `git`
-work at the same time. Statements *within* a backend stay in file order, because
-the lock that breaks is always the backend's own. `:after` orders backends;
-`:parallel` lets a backend's own statements go at once. Results are always
-reported in file order.
+`check` and `sync` run one thread per backend, so `apt` and `cargo` and `git` work
+at the same time. Statements *within* a backend stay in file order, because the
+lock that breaks is always the backend's own. `:after` orders backends, `:parallel`
+lets one backend's statements go at once. Results are always reported in file
+order.
 
 * What it does not do
 
 No state file, no lockfile, no confirmation prompts, no dry-run flag (that is
 `emit`), no rollback, no transactions, no dependency graph between statements, no
-profiles, no per-user scoping. `sync` runs backends as you, and a wrong template
-runs the wrong thing. Everything that is not a statement is somebody else's job.
+profiles, no per-user scoping, no `--jobs`, no json/batch/timeout flags. `sync`
+runs backends as you, and a wrong template runs the wrong thing. Everything that
+is not a statement is somebody else's job -- usually yours, six lines of config.
 
 * Files
 
-| file                | what it is                                              |
-|---------------------+---------------------------------------------------------|
-| `src/conditions.lisp` | the three error classes and the file:line they carry  |
-| `src/template.lisp`   | `{}` `{N}` `~` expansion and shell quoting -- pure     |
+| file                  | what it is                                              |
+|-----------------------+---------------------------------------------------------|
+| `src/conditions.lisp` | the three error classes and the file:line they carry    |
+| `src/template.lisp`   | `{}` `{N}` `~` expansion, shell quoting, json escaping  |
 | `src/statement.lisp`  | the statement struct, the recorded list, verb interning |
-| `src/sexp.lisp`       | reading and evaluating a file, with positions          |
-| `src/verbs.lisp`      | `absent`, `include` -- the two builtins                |
+| `src/sexp.lisp`       | reading and evaluating a file, with positions           |
+| `src/verbs.lisp`      | `absent`, `include` -- the two builtins                 |
 | `src/backend.lisp`    | backend struct, `defbackend`, loading, `:after` layers  |
-| `src/run.lisp`        | the only code that starts a process                    |
+| `src/run.lisp`        | the only code that starts a process                     |
 | `src/parallel.lisp`   | threads                                                  |
-| `src/engine.lisp`     | check / sync / prune / adopt                             |
-| `src/render.lisp`     | emit: the `sh` `sexp` `json` renderers and `defrenderer`  |
-| `src/report.lisp`     | the `[ ok ]` lines and the summary                       |
-| `src/cli.lisp`        | arguments, paths, exit codes                             |
+| `src/hook.lisp`       | events and who hears them                                |
+| `src/engine.lisp`     | check / sync / prune / adopt / the policies              |
+| `src/report.lisp`     | the `[ ok ]` lines and the summary                      |
+| `src/render.lisp`     | emit: the `sh` and `sexp` renderers, and `defrenderer`   |
+| `src/cli.lisp`        | arguments, paths, exit codes, commands by name           |
 | `backends/*.lisp`     | example backends: apt cargo github symlink dir file service pipe |
-| `example/config.lisp` | a config that uses them                                  |
+| `example/config.lisp` | a config that uses them                                 |
 
 * Build and test
 

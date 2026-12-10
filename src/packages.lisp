@@ -32,7 +32,7 @@
   (:use :cl :shtar.conditions)
   (:export #:backend #:backend-name #:backend-check #:backend-apply
            #:backend-revert #:backend-list #:backend-run
-           #:backend-after #:backend-parallel #:backend-once
+           #:backend-after #:backend-parallel
            #:backend-when #:backend-retry #:backend-on-failure
            #:backend-lisp #:backend-timeout
            #:register #:find-backend #:load-backends #:backend-names
@@ -66,14 +66,13 @@
   (:use :cl :shtar.conditions :shtar.template :shtar.statement
         :shtar.backend :shtar.run :shtar.parallel :shtar.hook)
   (:export #:result #:make-result #:result-stmt #:result-state #:result-detail
-           #:check-all #:sync-all #:emit-sh #:prune #:adopt #:*jobs*))
+           #:check-all #:sync-all #:prune #:adopt))
 
 ;;; Turning results into lines.
 (defpackage :shtar.report
   (:use :cl :shtar.conditions :shtar.template :shtar.statement :shtar.backend
         :shtar.engine)
   (:export #:print-results #:summary-line #:failed-count #:unsatisfied
-           #:report #:defreporter #:register-reporter #:reporter #:reporter-names
            #:result-backend #:result-args #:result-inverted))
 
 ;;; The command line.

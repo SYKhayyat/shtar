@@ -25,11 +25,6 @@ config file twice does not run your hook twice."
           (cons function (remove function (gethash key *hooks*) :test #'equal)))
     key))
 
-(defun remove-hook (name function)
-  (let ((key (hook-key name)))
-    (setf (gethash key *hooks*) (remove function (gethash key *hooks*) :test #'equal))
-    key))
-
 (defun hooks (name) (gethash (hook-key name) *hooks*))
 
 (defun hook-names ()
@@ -48,5 +43,5 @@ config file twice does not run your hook twice."
 ;;; The config language gets these names.
 (eval-when (:load-toplevel :execute)
   (let ((package (find-package :shtar-user)))
-    (dolist (symbol '(add-hook remove-hook hooks hook-names))
+    (dolist (symbol '(add-hook hooks hook-names))
       (import symbol package))))

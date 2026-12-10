@@ -27,6 +27,10 @@
 ;;; something to point at. Note the quotes: a verb is a function, so its
 ;;; arguments are evaluated -- a literal name is "hello" or 'hello, and a
 ;;; variable holding "hello" works as itself.
+
+;;; Anything you want and the tool does not do, you write here and run by name:
+(defun declared ()
+  (format nil "~a statement~:p in this file" (length (statements))))
 (pipe "hello")
 
 ;;; Packages, if this machine has apt (it writes them out for you):

@@ -16,14 +16,12 @@
 (defstruct (backend (:constructor make-backend
                                   (&key name check apply revert list run
                                         after parallel once
-                                        when retry on-failure
-                                        lisp timeout)))
+                                        when retry on-failure lisp timeout)))
   (name "" :read-only t)
   check apply revert list      ; templates with {} {1}.. -- sugar
   run                          ; the command that receives the action word
   after                        ; backend names that must finish first
   parallel                     ; statements of this backend may run together
-  once                         ; one call for all of its statements, batch style
   ;; The four opinions the engine would otherwise hold on your behalf.
   when                         ; (function of the statement) -> should it run here?
   retry                        ; how many extra attempts an apply failure earns
@@ -47,17 +45,13 @@ the search path replaces what it shadows.")
                  "backend ~s :lisp is not a function (write a lambda, or the name of one)"
                  (string-downcase (string name))))))
 
-(defun register (name &key check apply revert list run after parallel once
+(defun register (name &key check apply revert list run after parallel
                        when retry on-failure lisp timeout)
   "Add a backend and make it callable in the config file."
   (let ((key (string-downcase (string name))))
     (when (and (gethash key *backends*)
                (equal (gethash key *backend-origin*) (car shtar.conditions:*site*)))
       (fail 'backend-error "backend ~s is defined twice in one file" key))
-    ;; Two policies that contradict each other: :parallel splits the group into
-    ;; one thread per statement, and :once exists to make the group one call.
-    (when (and parallel once)
-      (fail 'backend-error "backend ~s asks for :parallel and :once, which cannot both hold" key))
     (let ((function (lisp-function name lisp)))
       (when (and function (or run check apply))
         (fail 'backend-error
@@ -65,7 +59,7 @@ the search path replaces what it shadows.")
       (setf (gethash key *backends*)
             (make-backend :name key :check check :apply apply :revert revert
                           :list list :run run :after after
-                          :parallel parallel :once once
+                          :parallel parallel
                           :when when :retry retry :on-failure on-failure
                           :lisp function :timeout timeout)
             (gethash key *backend-origin*) (car shtar.conditions:*site*)))

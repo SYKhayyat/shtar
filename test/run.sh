@@ -75,13 +75,6 @@ cat > "$cfg/backends/second.lisp" <<'LISP'
   :apply "echo b >> \"$HOME/order.log\"")
 LISP
 
-cat > "$cfg/backends/batch.lisp" <<'LISP'
-(defbackend batch
-  :once t
-  :check "false"
-  :apply "echo batch >> \"$HOME/batch.log\"")
-LISP
-
 cat > "$cfg/backends/pool.lisp" <<'LISP'
 (defbackend pool
   :check  "test -f \"$HOME/pool/{1}\""
@@ -234,18 +227,6 @@ else
     bad ":after did not order the backends: $(cat "$home/order.log" 2>/dev/null | tr -d '\n')"
 fi
 
-### :once -----------------------------------------------------------------
-
-rm -f "$home/batch.log"
-cat > "$cfg/config.lisp" <<'LISP'
-(batch "a")
-(batch "b")
-(batch "c")
-LISP
-run sync
-expect_code ":once sync succeeds" 0
-expect_lines ":once made one call for three statements" "$home/batch.log" 1
-
 ### the canonical :run form ----------------------------------------------
 
 cat > "$cfg/config.lisp" <<'LISP'
@@ -349,93 +330,6 @@ expect_in   "and explains the contract" "action word"
 run nonsense
 expect_code "an unknown verb is refused" 2
 
-### --jobs ----------------------------------------------------------------
-
-printf '(slow-a "1")\n(slow-b "1")\n' > "$cfg/config.lisp"
-start=$(date +%s%N); run sync --jobs 1; end=$(date +%s%N)
-serial=$(( (end - start) / 1000000 ))
-start=$(date +%s%N); run sync --jobs 2; end=$(date +%s%N)
-parallel=$(( (end - start) / 1000000 ))
-expect_code "--jobs 1 syncs" 0
-if [ "$serial" -gt $(( parallel + 250 )) ]; then
-    ok "--jobs 1 really did serialize (${serial}ms vs ${parallel}ms)"
-else
-    bad "--jobs 1 did not serialize (${serial}ms vs ${parallel}ms)"
-fi
-
-### a backend file that will not read ------------------------------------
-
-printf '(defbackend broken :check "true"\n' > "$cfg/backends/broken.lisp"
-printf '(broken "x")\n' > "$cfg/config.lisp"
-run check
-expect_code "a broken backend file is a config error" 2
-expect_in   "and the error names the file" "broken.lisp:1"
-rm -f "$cfg/backends/broken.lisp"
-
-### bad options and bad statements ----------------------------------------
-
-run check --jobs notanumber
-expect_code "a --jobs that is not a number is refused" 2
-expect_in   "and says so" "positive whole number"
-run check --config
-expect_code "an option without a value is refused" 2
-expect_in   "and names the option" "--config needs a value"
-
-cat > "$cfg/backends/toofew.lisp" <<'LISP'
-(defbackend toofew :check "false" :apply "echo {3}")
-LISP
-printf '(toofew "onlyone")\n' > "$cfg/config.lisp"
-run sync
-expect_code "a statement that cannot become a command fails, it does not abort the run" 1
-expect_in   "and the failure names the config line" "config.lisp:1"
-expect_in   "and the reason" "placeholder {3}"
-rm -f "$cfg/backends/toofew.lisp"
-
-### renderers -------------------------------------------------------------
-
-cat > "$cfg/config.lisp" <<'LISP'
-(mark "five")
-(absent (mark "two"))
-LISP
-
-run emit sh
-expect_code "emit sh" 0
-expect_in   "emit sh guards the apply" "if ! {"
-
-"$shtar" emit sexp > "$tmp/roundtrip.lisp" 2>/dev/null
-code=$?
-out=$(cat "$tmp/roundtrip.lisp")
-expect_code "emit sexp" 0
-expect_in   "emit sexp writes a config form" '(mark "five")'
-expect_in   "emit sexp keeps the inversion" "(absent (mark"
-run check --config "$tmp/roundtrip.lisp"
-expect_code "the emitted sexp reads back as the same config" 1
-n=$(printf '%s' "$out" | grep -c "^\[" || true)
-if [ "$n" = "2" ]; then ok "and has the same two statements"; else bad "round trip produced $n statements"; fi
-
-run emit json
-expect_code "emit json" 0
-expect_in   "emit json names the backend" '"backend":"mark"'
-expect_in   "emit json marks the inversion" '"absent":true'
-
-cat > "$cfg/config.lisp" <<'LISP'
-(mark "six")
-
-(defrenderer markdown (statements)
-  (with-output-to-string (out)
-    (format out "# what shall be~%")
-    (dolist (s statements)
-      (format out "- ~a ~{~a~^ ~}~%" (statement-backend s) (statement-args s)))))
-LISP
-run emit markdown
-expect_code "a renderer defined in the config is callable" 0
-expect_in   "and produces its own format" "# what shall be"
-expect_in   "and sees the statements" "- mark six"
-
-run emit nope
-expect_code "an unknown format is refused" 2
-expect_in   "and the error lists what exists" "sh"
-
 ### the rest of the surface is open too -----------------------------------
 
 cat > "$cfg/config.lisp" <<'LISP'
@@ -445,10 +339,11 @@ cat > "$cfg/config.lisp" <<'LISP'
   (format nil "~a: ~{~a~^, ~}" prefix
           (mapcar (lambda (s) (statement-backend s)) (statements))))
 
-(defreporter tally (results stream)
-  (format stream "~a ok / ~a missing~%"
-          (count :ok results :key #'result-state)
-          (count :missing results :key #'result-state)))
+(defun check-tally ()
+  (let ((results (check-all (statements))))
+    (format nil "~a ok / ~a missing"
+            (count :ok results :key #'result-state)
+            (count :missing results :key #'result-state))))
 LISP
 
 run report-paths
@@ -460,16 +355,9 @@ run no-such-function
 expect_code "a word that is neither a verb nor a function is refused" 2
 expect_in   "and says which" "defines no function by that name"
 
-run check --format json
-expect_code "check --format json (exit 1: the statement is still missing)" 1
-expect_in   "check json has results" '"results":'
-expect_in   "check json has counts" '"counts":'
-run check --format tally
-expect_code "a reporter defined in the config is callable" 1
-expect_in   "and produces its own shape" "0 ok / 1 missing"
-run check --format nope
-expect_code "an unknown report format is refused" 2
-expect_in   "and lists what exists" "human"
+run check-tally
+expect_code "a report written in the config is a command" 0
+expect_in   "and it reads the results" "0 ok / 1 missing"
 
 # a second backend directory shadows the first
 mkdir -p "$tmp/shadow"

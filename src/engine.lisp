@@ -7,8 +7,6 @@
   (state :ok)
   (detail nil))
 
-(defvar *jobs* nil "Cap on concurrent backend threads. NIL means no cap.")
-
 (defun indexed (statements)
   (loop for statement in statements for i from 0 collect (cons i statement)))
 
@@ -48,7 +46,7 @@ is split so each of its statements gets its own thread."
   "Run WORKER per group, layer by layer, and return the results in file order."
   (let ((collected '()))
     (dolist (layer (layers-of statements))
-      (dolist (per-group (over-groups layer worker :jobs *jobs*))
+      (dolist (per-group (over-groups layer worker))
         (setf collected (append collected per-group))))
     (mapcar #'cdr (stable-sort collected #'< :key #'car))))
 
@@ -135,51 +133,22 @@ opinion is -- it asks it."
           (t (attempt-with-retry index statement backend)))
       (shtar-error (e) (cons index (make-result statement :failed (princ-to-string e)))))))
 
-(defun once-group (backend pairs)
-  "A :once backend is asked once for its whole group: batch installs, a generated
-config file, an atomic ruleset. One process, one exit code, reported per line."
-  (let* ((statements (mapcar #'cdr pairs))
-         (args (apply #'append (mapcar #'stmt-args statements)))
-         (inverted (stmt-inverted (first statements)))
-         (check (command-for backend :check args))
-         (clean (and check (succeeded (nth-value 1 (run-sh check)))))
-         (satisfied (if inverted (not clean) clean))
-         (command (command-for backend (if inverted :revert :apply) args)))
-    (cond
-      (satisfied (mapcar (lambda (pair) (cons (car pair) (make-result (cdr pair) :ok nil))) pairs))
-      ((null command)
-       (mapcar (lambda (pair)
-                 (cons (car pair) (make-result (cdr pair) :drift "no command for this action")))
-               pairs))
-      (t (multiple-value-bind (output code) (run-sh command)
-           (declare (ignore output))
-           (let ((state (if (succeeded code) :changed :failed))
-                 (detail (format nil "one call for ~a statement~:p: ~a"
-                                 (length pairs) command)))
-             (loop for pair in pairs for i from 0
-                   collect (cons (car pair)
-                                 (make-result (cdr pair)
-                                              (if (zerop i) state :ok)
-                                              (if (zerop i) detail nil))))))))))
-
 (defun sync-group (group)
   "One backend's statements, in file order. :on-failure can end the group early;
 what is left is reported as skipped rather than quietly dropped."
   (let ((backend (find-backend (car group))))
-    (if (backend-once backend)
-        (once-group backend (cdr group))
-        (loop with stopped = nil
-              for pair in (cdr group)
-              for result = (if stopped
-                               (cons (car pair)
-                                     (make-result (cdr pair) :skipped
-                                                  "not attempted: an earlier statement asked to stop"))
-                               (sync-one (car pair) (cdr pair)))
-              collect result
-              when (and (not stopped)
-                        (eq (result-state (cdr result)) :failed)
-                        (stop-requested-p backend (cdr pair) (cdr result)))
-                do (setf stopped t)))))
+    (loop with stopped = nil
+          for pair in (cdr group)
+          for result = (if stopped
+                           (cons (car pair)
+                                 (make-result (cdr pair) :skipped
+                                              "not attempted: an earlier statement asked to stop"))
+                           (sync-one (car pair) (cdr pair)))
+          collect result
+          when (and (not stopped)
+                    (eq (result-state (cdr result)) :failed)
+                    (stop-requested-p backend (cdr pair) (cdr result)))
+            do (setf stopped t))))
 
 (defun sync-all (statements &key prune)
   (let ((results (run-phases statements #'sync-group)))
@@ -204,8 +173,7 @@ Only backends that can both list and revert take part."
         (when (and (or (backend-list backend) (backend-lisp backend))
                    (or (backend-revert backend) (backend-run backend)
                        (backend-lisp backend))
-                   (not (backend-parallel backend))
-                   (not (backend-once backend)))
+                   (not (backend-parallel backend)))
           (let ((declared (declared-items (cdr group)))
                 (present (items backend)))
             (dolist (item present)

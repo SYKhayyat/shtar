@@ -15,7 +15,9 @@ verbs
   adopt BACKEND      print statements for what BACKEND already provides
   backends           list the backends it found
   ANY OTHER WORD     a function your config defines, called with the remaining
-                     arguments as strings; a string it returns is printed
+                     arguments as strings; a string it returns is printed.
+                     That is also how you get another report format: write
+                     (defun check-json () ...) over (check-all).
 
 options
   --config PATH      config file (default <dir>/config.lisp); a single dash reads stdin
@@ -23,8 +25,6 @@ options
                      $XDG_CONFIG_HOME/shtar, then ~/.config/shtar)
   --backend-dir PATH backends directory, or several separated by a colon
                      (default <dir>/backends); later ones shadow earlier
-  --jobs N           cap concurrent backend threads
-  --format NAME      check/sync output: human (default), json, or a DEFREPORTER
   --prune            sync only: remove what a :list backend has and the file does not
   --help, --version
 
@@ -61,12 +61,6 @@ saved image (argv = shtar check ...) and the script wrapper (sbcl run.lisp ...).
                    (search "run.lisp" argument))
           collect argument))
 
-(defun job-count (text)
-  (let ((n (ignore-errors (parse-integer text))))
-    (unless (and n (plusp n))
-      (fail 'config-error "--jobs wants a positive whole number, got ~s" text))
-    n))
-
 (defun parse (argv)
   (let ((verb nil) (options '()) (positional '()))
     (flet ((value (option)
@@ -83,18 +77,14 @@ saved image (argv = shtar check ...) and the script wrapper (sbcl run.lisp ...).
                   (setf (getf options :dir) (value argument)))
                  ((string= argument "--backend-dir")
                   (setf (getf options :backend-dir) (value argument)))
-                 ((string= argument "--jobs")
-                  (setf (getf options :jobs) (job-count (value argument))))
-                 ((string= argument "--prune") (setf (getf options :prune) t))
+                   ((string= argument "--prune") (setf (getf options :prune) t))
                  ((string= argument "--help") (setf verb :help))
                  ((string= argument "--version") (setf verb :version))
                  ((and (not verb) (not (search "--" argument)))
                   (setf verb (intern (string-upcase argument) :keyword)))
                  ;; emit and adopt take a word; being explicit in the transcript
                  ;; beats accepting anything
-                 ((string= argument "--format")
-                  (setf (getf options :format) (value argument)))
-                 ((not (search "--" argument))
+                   ((not (search "--" argument))
                   (if verb
                       (push argument positional)
                       (setf verb (intern (string-upcase argument) :keyword))))
@@ -122,8 +112,7 @@ saved image (argv = shtar check ...) and the script wrapper (sbcl run.lisp ...).
 its own environment instead of re-deriving them."
   (setf shtar.run:*env*
         (list (format nil "SHTAR_DIR=~a" (shtar-directory options))
-              (format nil "SHTAR_BACKEND_DIR=~a" (backend-directory options)))
-        shtar.engine:*jobs* (getf options :jobs))
+              (format nil "SHTAR_BACKEND_DIR=~a" (backend-directory options))))
   (values))
 
 (defun read-configuration (options)
@@ -151,14 +140,14 @@ runs nothing, so this is safe in every verb."
                 (load-backends (backend-directory options))
                 (princ (adopt name))
                 0))
-      (:check (let* ((results (check-all (read-configuration options)))
-                     (format-name (or (getf options :format) "human")))
-                (report results format-name)
+      (:check (let ((results (check-all (read-configuration options))))
+                (print-results results)
+                (summary-line results)
                 (if (unsatisfied results) 1 0)))
-      (:sync (let* ((results (sync-all (read-configuration options)
-                                       :prune (getf options :prune)))
-                    (format-name (or (getf options :format) "human")))
-               (report results format-name)
+      (:sync (let ((results (sync-all (read-configuration options)
+                                      :prune (getf options :prune))))
+               (print-results results)
+               (summary-line results)
                (if (plusp (failed-count results)) 1 0)))
       (t (config-command verb options)))))
 
@@ -190,3 +179,14 @@ wrong' from `the machine refused' from `shtar itself broke'."
 
 (defun main-entry ()
   (sb-ext:exit :code (main (arguments))))
+
+;;; The last of the config vocabulary: the pieces that live in modules loaded
+;;; after render, imported once everything exists.
+(eval-when (:load-toplevel :execute)
+  (let ((package (find-package :shtar-user)))
+    (dolist (symbol (list 'shtar.engine:check-all 'shtar.engine:sync-all
+                          'shtar.engine:prune
+                          'shtar.engine:result-state 'shtar.engine:result-detail
+                          'shtar.run:items
+                          'shtar.backend:find-backend 'shtar.backend:backend-names))
+      (import symbol package))))
