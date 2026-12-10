@@ -6,8 +6,14 @@
   "NAME=VALUE strings added to every backend's environment: SHTAR_DIR and
 SHTAR_BACKEND_DIR. A backend should not have to guess where it lives.")
 
+(defvar *lock* nil
+  "The lock the record holds for the statement being applied, or NIL. A command
+backend sees it as $SHTAR_LOCK; a :lisp backend reads *LOCK*. Honoring it -- to
+reinstall the version that was there -- is the backend's choice, not the tool's.")
+
 (defun environment ()
-  (append (sb-ext:posix-environ) *env*))
+  (append (sb-ext:posix-environ) *env*
+          (when *lock* (list (format nil "SHTAR_LOCK=~a" *lock*)))))
 
 (defun run-sh (command)
   "Run COMMAND through /bin/sh. Returns (values output exit-code), output
@@ -40,10 +46,12 @@ word. Sugar and dispenser, same contract."
                     (:check (backend-check backend))
                     (:apply (backend-apply backend))
                     (:revert (backend-revert backend))
-                    (:list (backend-list backend)))))
+                    (:list (backend-list backend))
+                    (:lock (and (stringp (backend-lock backend)) (backend-lock backend))))))
     (cond
       ((and template (string/= template "")) (expand template args))
-      ((backend-run backend)
+      ((and (backend-run backend)
+            (or (not (eq action :lock)) (eq (backend-lock backend) t)))
        (let ((word (string-downcase (symbol-name action))))
          (if args
              (format nil "~a ~a ~a" (backend-run backend) word
@@ -99,7 +107,8 @@ and the whole thing stays debuggable from one stack."
         (timed-out nil))
     (let ((process (sb-ext:run-program
                     "/bin/sh" (list "-c" (format nil "{ ~a ; }" command))
-                    :output out :error out :wait nil :search nil)))
+                    :output out :error out :wait nil :search nil
+                    :environment (environment))))
       (loop
         (unless (sb-ext:process-alive-p process) (return))
         (when (> (get-internal-real-time) deadline)
@@ -168,3 +177,36 @@ which is the whole difference this tier buys."
          (when command
            (multiple-value-bind (output code) (run-sh command)
              (when (succeeded code) (lines output))))))))
+
+(defun lock-capable-p (backend)
+  (and (backend-lock backend) t))
+
+(defun lock-of (statement)
+  "What STATEMENT resolved to, as the backend's :lock reports it, or NIL.
+A template or :run answers with its first line of output; a function or a
+:lisp backend answers with a value, printed. Failure is NIL, not an error: a
+lock that cannot be read is a missing fact, and the run goes on."
+  (let* ((backend (find-backend (stmt-backend statement)))
+         (lock (backend-lock backend))
+         (args (stmt-args statement))
+         (value
+           (handler-case
+               (cond
+                 ((null lock) nil)
+                 ((and (eq lock t) (backend-lisp backend))
+                  (funcall (backend-lisp backend) :lock args))
+                 ((or (stringp lock) (eq lock t))
+                  (let ((command (command-for backend :lock args)))
+                    (when command
+                      (multiple-value-bind (output code) (run-sh command)
+                        (when (succeeded code) (first-line output))))))
+                 (t (funcall (resolve-function lock :lock (backend-name backend)) args)))
+             (shtar-error (e) (error e))
+             (error () nil))))
+    (when value
+      (let ((text (string-trim '(#\Space #\Tab #\Newline)
+                               (if (stringp value) value (princ-to-string value)))))
+        (unless (zerop (length text)) text)))))
+
+(eval-when (:load-toplevel :execute)
+  (import '*lock* (find-package :shtar-user)))

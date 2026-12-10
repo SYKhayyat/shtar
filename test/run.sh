@@ -11,7 +11,7 @@ cfg=$tmp/cfg
 mkdir -p "$cfg/backends"
 SHTAR_DIR=$cfg
 export SHTAR_DIR
-unset XDG_CONFIG_HOME
+unset XDG_CONFIG_HOME XDG_STATE_HOME   # the record must land in the throwaway HOME
 
 . "$root/test/lib.sh"
 
@@ -510,7 +510,8 @@ cat > "$cfg/config.lisp" <<'LISP'
 
 (defun list-hooks () (format nil "~{~a~^, ~}" (hook-names)))
 LISP
-run sync
+# --no-record: this section's earlier syncs are not this test's subject
+run sync --no-record
 expect_code "a sync with hooks runs" 0
 expect_lines "each change was announced, and the end once" "$home/events.log" 3
 expect_file_in "the change hook saw the statement" "$home/events.log" "changed: mk"
@@ -666,5 +667,226 @@ out=$(PATH=/nonexistent "$(command -v sbcl)" --noinform --non-interactive \
 code=$?
 expect_code "an inline :lisp backend syncs with no shell at all" 0
 expect_file "and it ran" "$home/inline-lisp"
+
+section
+### the record: deleting a line takes back out what shtar put in -----------
+
+mkdir -p "$home/marks"
+: > "$home/marks/preexisting"
+cat > "$cfg/config.lisp" <<'LISP'
+(mark "kept")
+(mark "dropped")
+(mark "preexisting")
+LISP
+run sync
+expect_code "a sync with a record runs" 0
+expect_file "the record is written outside the config dir" "$home/.local/state/shtar/record.sexp"
+expect_file_in "what shtar installed is owned" "$home/.local/state/shtar/record.sexp" '"dropped") :OWNED T'
+if grep -F '"preexisting"' "$home/.local/state/shtar/record.sexp" | grep -qF OWNED; then
+    bad "something already there is not claimed"
+else ok "something already there is not claimed"; fi
+
+printf '(mark "kept")\n' > "$cfg/config.lisp"
+run check
+expect_code "check counts a line that is gone as unsatisfied" 1
+expect_in   "and names it" "[orph]"
+expect_file "check removes nothing" "$home/marks/dropped"
+
+run emit sh
+expect_in "emit sh carries the removal too" "no longer in the file; shtar installed it"
+
+run sync
+expect_code "sync removes what is no longer declared" 0
+expect_in   "and reports it as removed" "[rm  ]"
+expect_no_file "the line's thing is gone" "$home/marks/dropped"
+expect_file "a still-declared thing stays" "$home/marks/kept"
+expect_file "what shtar never installed is left alone" "$home/marks/preexisting"
+out=$(cat "$home/.local/state/shtar/record.sexp")
+expect_not_in "and it is no longer recorded" '"dropped"'
+
+run check
+expect_code "a second check is clean" 0
+
+# two configs on one machine do not revert each other
+printf '(mark "other")\n' > "$tmp/other.lisp"
+run sync --config "$tmp/other.lisp"
+expect_file "another config installs its own" "$home/marks/other"
+expect_file "without touching the first config's" "$home/marks/kept"
+run sync
+expect_file "and the first config's sync leaves the other's alone" "$home/marks/other"
+
+# --no-record means deleting a line only stops managing it
+printf '(mark "unrecorded")\n' > "$cfg/config.lisp"
+run sync --no-record
+printf '(mark "kept")\n' > "$cfg/config.lisp"
+run sync
+expect_file "a --no-record install is never removed" "$home/marks/unrecorded"
+
+# a config read from stdin has nothing to come back to, so it records nothing
+out=$(printf '(mark "piped")\n' | "$SHTAR" sync --config - 2>&1)
+run sync
+expect_file "a piped config's install is never removed" "$home/marks/piped"
+
+# ABSENT drops the entry too
+printf '(mark "temp")\n(mark "kept")\n' > "$cfg/config.lisp"
+run sync
+printf '(absent (mark "temp"))\n(mark "kept")\n' > "$cfg/config.lisp"
+run sync
+expect_no_file "absent removes" "$home/marks/temp"
+out=$(cat "$home/.local/state/shtar/record.sexp")
+expect_not_in "and the record forgets it" '"temp"'
+
+# a backend that cannot revert: left in place, forgotten, said so
+cat > "$cfg/backends/oneway.lisp" <<'LISP'
+(defbackend oneway
+  :check "test -f \"$HOME/oneway\""
+  :apply ": > \"$HOME/oneway\"")
+LISP
+printf '(oneway "x")\n' > "$cfg/config.lisp"
+run sync
+printf '\n' > "$cfg/config.lisp"
+run sync
+expect_in   "a backend with no revert is forgotten, not failed" "[forg]"
+expect_code "and that is not a failure" 0
+expect_file "and the thing stays" "$home/oneway"
+run sync
+expect_not_in "and it is forgotten once" "[forg]"
+
+# a corrupt record stops shtar rather than letting it guess
+printf '(:config "x" :entries (' > "$home/.local/state/shtar/record.sexp"
+run sync
+expect_code "an unreadable record is the machine refusing" 3
+expect_in   "and says how out" "--no-record"
+rm -f "$home/.local/state/shtar/record.sexp"
+
+# *read-eval* is off: a planted #. does not run
+printf '(:config #.(progn (with-open-file (s "%s/pwned" :direction :output) s) "x") :entries ())\n' \
+    "$home" > "$home/.local/state/shtar/record.sexp"
+run check
+expect_no_file "a record cannot run code" "$home/pwned"
+rm -f "$home/.local/state/shtar/record.sexp"
+
+section
+### locks: what a statement resolved to, if its backend says --------------
+
+cat > "$cfg/backends/ver.lisp" <<'LISP'
+(defbackend ver
+  :check  "test -f \"$HOME/ver/{1}\""
+  :apply  "mkdir -p \"$HOME/ver\" && v=$SHTAR_LOCK && [ -n \"$v\" ] || v=1.0; echo $v > \"$HOME/ver/{1}\""
+  :revert "rm -f \"$HOME/ver/{1}\""
+  :lock   "cat \"$HOME/ver/{1}\"")
+LISP
+cat > "$cfg/backends/fnlock.lisp" <<'LISP'
+(defbackend fnlock
+  :check "true"
+  :lock  (lambda (args) (format nil "fn-~a" (cl:first args))))
+LISP
+printf '(ver "tool")\n(mark "nolock")\n(fnlock "z")\n' > "$cfg/config.lisp"
+run sync
+expect_file_in "a :lock template's answer is recorded" "$home/.local/state/shtar/record.sexp" ':LOCK "1.0"'
+expect_file_in "a :lock function's answer is recorded" "$home/.local/state/shtar/record.sexp" ':LOCK "fn-z"'
+if grep -F '"nolock"' "$home/.local/state/shtar/record.sexp" | grep -qF LOCK; then
+    bad "a backend without :lock keeps no lock"
+else ok "a backend without :lock keeps no lock"; fi
+if grep -F '"fnlock"' "$home/.local/state/shtar/record.sexp" | grep -qF OWNED; then
+    bad "a lock on something already true does not claim it"
+else ok "a lock on something already true does not claim it"; fi
+
+echo 2.0 > "$home/ver/tool"
+run check
+expect_code "a changed lock is drift" 1
+expect_in   "and says from what to what" "locked at 1.0, now 2.0"
+run sync
+expect_in   "sync reports the drift" "the record now says 2.0"
+run check
+expect_code "and the drift is accepted" 0
+
+rm -f "$home/ver/tool"
+run sync
+expect_file_in "a reinstall is handed the lock as SHTAR_LOCK" "$home/ver/tool" "2.0"
+
+cat > "$cfg/backends/badlock.lisp" <<'LISP'
+(defbackend badlock :check "true" :lock t)
+LISP
+run backends
+expect_code ":lock t without :run or :lisp is refused" 2
+expect_in   "and says what to write" "Give :lock a template"
+rm -f "$cfg/backends/badlock.lisp"
+
+cat > "$cfg/config.lisp" <<'LISP'
+(ver "tool")
+(defun locks ()
+  (format nil "~{~a~^ ~}"
+          (loop for e in (record-entries)
+                when (getf e :lock)
+                  collect (format nil "~a=~a" (cl:first (getf e :args)) (getf e :lock)))))
+LISP
+run locks
+expect_in "a config reads the record: a lockfile is a function you write" "tool=2.0"
+
+
+section
+### forget, one writer, and removal in reverse :after order ----------------
+
+printf '(mark "a")\n' > "$cfg/config.lisp"
+run sync
+run forget mark a
+expect_code "forget runs as a verb" 0
+expect_in   "and says it left the thing installed" "forgot mark a"
+: > "$cfg/config.lisp"
+run sync
+expect_code "a forgotten line is not an orphan" 0
+expect_file "deleting a forgotten line removes nothing" "$home/marks/a"
+run forget mark a
+expect_in   "forgetting twice says there is nothing" "nothing recorded"
+
+state=$home/.local/state/shtar
+mkdir -p "$state"
+flock "$state/record.sexp.lock" sleep 1.5 &
+holder=$!
+sleep 0.3
+printf '(mark "b")\n' > "$cfg/config.lisp"
+run sync
+expect_code "a second sync while one holds the record is refused" 3
+expect_in   "and says why" "another shtar is changing this machine"
+expect_no_file "and installs nothing" "$home/marks/b"
+wait "$holder"   # killing flock would leave its sleep holding the lock
+run sync
+expect_code "once it is free, sync runs" 0
+
+cat > "$cfg/backends/base.lisp" <<'LISP'
+(defbackend base
+  :check  "test -f \"$HOME/marks/base-{1}\""
+  :apply  "mkdir -p \"$HOME/marks\" && : > \"$HOME/marks/base-{1}\""
+  :revert "echo base >> \"$HOME/removed.log\" && rm -f \"$HOME/marks/base-{1}\"")
+LISP
+cat > "$cfg/backends/onbase.lisp" <<'LISP'
+(defbackend onbase
+  :after (base)
+  :check  "test -f \"$HOME/marks/on-{1}\""
+  :apply  "test -f \"$HOME/marks/base-{1}\" && : > \"$HOME/marks/on-{1}\""
+  :revert "echo onbase >> \"$HOME/removed.log\" && rm -f \"$HOME/marks/on-{1}\"")
+LISP
+printf '(base "x")\n(onbase "x")\n' > "$cfg/config.lisp"
+run sync
+: > "$cfg/config.lisp"
+run sync
+expect_code "both orphans are removed" 0
+if [ "$(tr '\n' ' ' < "$home/removed.log")" = "onbase base " ]; then
+    ok "what was put in after something comes out before it"
+else bad "removal order (got: $(tr '\n' ' ' < "$home/removed.log"))"; fi
+
+
+section
+### claim: what you installed by hand becomes shtar's to remove ------------
+mkdir -p "$home/marks"; : > "$home/marks/byhand"
+printf '(mark "byhand")\n' > "$cfg/config.lisp"
+run sync
+run claim mark byhand
+expect_code "claim runs as a verb" 0
+expect_in   "and says what it means" "claimed mark byhand"
+: > "$cfg/config.lisp"
+run sync
+expect_no_file "a claimed line, deleted, is removed" "$home/marks/byhand"
 
 summary

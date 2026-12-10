@@ -14,6 +14,10 @@ verbs
                      or any format a config defines with DEFRENDERER
   adopt BACKEND      print statements for what BACKEND already provides
   backends           list the backends it found
+  forget BACKEND ARG...  drop it from the record without removing it: deleting
+                     its line afterwards leaves it installed
+  claim BACKEND ARG...   the reverse: record it as shtar's, so deleting its
+                     line removes it
   ANY OTHER WORD     a function your config defines, called with the remaining
                      arguments as strings; a string it returns is printed.
                      That is also how you get another report format: write
@@ -25,7 +29,12 @@ options
                      $XDG_CONFIG_HOME/shtar, then ~/.config/shtar)
   --backend-dir PATH backends directory, or several separated by a colon
                      (default <dir>/backends); later ones shadow earlier
-  --prune            sync only: remove what a :list backend has and the file does not
+  --prune            sync only: remove everything a :list backend has and the file
+                     does not declare -- including what shtar never installed
+  --record PATH      where shtar remembers what it installed (default
+                     $XDG_STATE_HOME/shtar/record.sexp, then ~/.local/state/...)
+  --no-record        remember nothing: deleting a line stops managing it, and
+                     never removes it
   --help, --version
 
 A backend may also name functions from your config for the decisions the tool
@@ -77,7 +86,10 @@ saved image (argv = shtar check ...) and the script wrapper (sbcl run.lisp ...).
                   (setf (getf options :dir) (value argument)))
                  ((string= argument "--backend-dir")
                   (setf (getf options :backend-dir) (value argument)))
-                   ((string= argument "--prune") (setf (getf options :prune) t))
+                 ((string= argument "--prune") (setf (getf options :prune) t))
+                 ((string= argument "--record")
+                  (setf (getf options :record) (value argument)))
+                 ((string= argument "--no-record") (setf (getf options :no-record) t))
                  ((string= argument "--help") (setf verb :help))
                  ((string= argument "--version") (setf verb :version))
                  ((and (not verb) (not (search "--" argument)))
@@ -107,12 +119,29 @@ saved image (argv = shtar check ...) and the script wrapper (sbcl run.lisp ...).
   (or (getf options :backend-dir)
       (format nil "~a/backends" (shtar-directory options))))
 
+(defun record-file (options)
+  "Machine state, so never in the config directory: that one is meant for git,
+and what one machine installed is not a fact about another."
+  (or (getf options :record)
+      (and (environment "XDG_STATE_HOME")
+           (format nil "~a/shtar/record.sexp" (environment "XDG_STATE_HOME")))
+      (format nil "~a/.local/state/shtar/record.sexp" (or (environment "HOME") ""))))
+
+(defun config-identity (options)
+  "The absolute path the record files this config's entries under, or NIL for
+standard input -- a config with no name has nothing to come back to."
+  (let ((file (config-file options)))
+    (unless (string= file "-")
+      (namestring (or (probe-file file) (merge-pathnames file))))))
+
 (defun prepare (options)
   "The one place the derived paths are decided, so a backend can read them from
 its own environment instead of re-deriving them."
   (setf shtar.run:*env*
         (list (format nil "SHTAR_DIR=~a" (shtar-directory options))
-              (format nil "SHTAR_BACKEND_DIR=~a" (backend-directory options))))
+              (format nil "SHTAR_BACKEND_DIR=~a" (backend-directory options)))
+        *record-path* (unless (getf options :no-record) (record-file options))
+        *record-key* (config-identity options))
   (values))
 
 (defun read-configuration (options)

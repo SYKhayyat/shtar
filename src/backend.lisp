@@ -16,7 +16,7 @@
 (defstruct (backend (:constructor make-backend
                                   (&key name check apply revert list run
                                         after parallel
-                                        when retry on-failure lisp timeout)))
+                                        when retry on-failure lisp timeout lock)))
   (name "" :read-only t)
   check apply revert list      ; templates with {} {1}.. -- sugar
   run                          ; the command that receives the action word
@@ -27,7 +27,9 @@
   retry                        ; how many extra attempts an apply failure earns
   on-failure                   ; (function of statement and result) -> :continue or :stop
   lisp                         ; (function of action and args) instead of a command
-  timeout)                     ; seconds a statement may take before it is abandoned
+  timeout                      ; seconds a statement may take before it is abandoned
+  lock)                        ; what a statement resolved to: a template, a function
+                               ; of the args, or T to ask the :run command / :lisp function
 
 (defvar *backends* (make-hash-table :test 'equal))
 (defvar *backend-origin* (make-hash-table :test 'equal)
@@ -48,7 +50,7 @@ compiled here, once; a symbol stays late-bound so redefining it still works."
                    (string-downcase (string name)) designator)))))
 
 (defun register (name &key check apply revert list run after parallel
-                       when retry on-failure lisp timeout)
+                       when retry on-failure lisp timeout lock)
   "Add a backend and make it callable in the config file."
   (let ((key (string-downcase (string name))))
     (when (and (gethash key *backends*)
@@ -58,6 +60,9 @@ compiled here, once; a symbol stays late-bound so redefining it still works."
       (when (and function (or run check apply))
         (fail 'backend-error
               "backend ~s has both :lisp and commands; a backend is one or the other" key))
+      (when (and (eq lock t) (not (or run function)))
+        (fail 'backend-error
+              "backend ~s says :lock t, which asks its :run command or :lisp function -- and it has neither. Give :lock a template instead, like \"dpkg-query -W -f '${Version}' {1}\"" key))
       (setf (gethash key *backends*)
             (make-backend :name key :check check :apply apply :revert revert
                           :list list :run run :after after
@@ -65,7 +70,8 @@ compiled here, once; a symbol stays late-bound so redefining it still works."
                           :when (normalize-function when)
                           :retry retry
                           :on-failure (normalize-function on-failure)
-                          :lisp function :timeout timeout)
+                          :lisp function :timeout timeout
+                          :lock (if (stringp lock) lock (normalize-function lock)))
             (gethash key *backend-origin*) (car shtar.conditions:*site*)))
     (shtar.statement:define-verb! name)
     key))

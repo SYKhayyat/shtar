@@ -86,7 +86,14 @@ STATEMENT-CHECK, STATEMENT-ACTION, STATEMENT-COMMAND."
        (guarded out statement
                 (format nil "~a ~a" (stmt-backend statement)
                         (join-args (mapcar #'arg-string (stmt-args statement))))
-                (if (stmt-inverted statement) :revert :apply))))))
+                (if (stmt-inverted statement) :revert :apply)))
+     ;; what sync would take out because its line is gone -- part of the run
+     (dolist (statement (orphan-statements statements))
+       (guarded out statement
+                (format nil "~a ~a  (no longer in the file; shtar installed it)"
+                        (stmt-backend statement)
+                        (join-args (stmt-args statement)))
+                :revert)))))
 
 ;;; --- sexp: the statement list as the config language again ----------------
 

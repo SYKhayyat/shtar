@@ -76,6 +76,7 @@ binary, or a wrapper around curl plugs in with no API to learn.
 | `:retry`      | how many extra attempts a failed apply earns                     |
 | `:on-failure` | a function of (statement, result) returning `:continue` or `:stop` |
 | `:timeout`    | seconds a statement may take before it is abandoned and killed    |
+| `:lock`       | what a statement resolved to: a template, a function of the args, or `t` (ask `:run` / `:lisp`) |
 
 Placeholders in templates: `{}` or `{*}` is every argument, `{1}` `{2}` are
 positions. A leading `~` in an argument becomes `$HOME`. Quote paths in the
@@ -106,12 +107,88 @@ has no shell form`, because there is nothing to carry to a machine without shtar
 The gain: no process per statement (it works with an empty `PATH`), a list that is
 already a list, failures that can explain themselves, and an exact `:timeout`.
 
+* The record: deleting a line takes the thing back out
+
+The config says what shall be; it cannot say what used to be. So shtar keeps a
+*record* of what it did -- one entry per statement it made true -- and that is
+what lets a deleted line mean "remove it" instead of "stop caring":
+
+#+begin_src lisp
+(apt "ripgrep")      ; sync installs it, and the record says shtar did
+#+end_src
+
+Delete the line, and `check` shows `[orph]`, `emit sh` carries the removal, and
+`sync` reverts it (`[rm  ]`). The removal goes through the same path as an
+`(absent ...)` line, so `:when`, `:retry`, `:on-failure` and the hooks all apply.
+
+Only what shtar installed is ever taken out. Something already true the first
+time it was declared is not claimed, so deleting its line leaves it alone. That
+is the difference from `--prune`, which removes *everything* a `:list` backend
+has and the file does not name -- for apt, that is the whole system.
+
+| where | `$XDG_STATE_HOME/shtar/record.sexp`, else `~/.local/state/shtar/record.sexp` |
+| keyed by | the config file's absolute path: two configs never revert each other |
+| off | `--no-record`, or `--record PATH` to keep it elsewhere; a config from stdin keeps none |
+| format | one plist per entry: `(:backend "apt" :args ("ripgrep") :owned t :lock "14.1.0-1")` |
+
+It lives outside the config directory on purpose: the config is meant for git,
+and what one machine installed is not a fact about another. It is read with
+`*read-eval*` off and written by rename, so a crash leaves the old record or the
+new one. An unreadable record stops the run (exit 3) rather than guessing.
+
+A backend whose line is gone and that has no `:revert` is reported `[forg]`: left
+in place and dropped from the record. One whose backend file is gone is skipped
+and kept, so restoring the backend lets the next sync finish the job.
+
+`shtar forget apt ripgrep` lets go of something without removing it: the entry
+leaves the record, the package stays, and deleting its line afterwards does
+nothing. `shtar claim apt ripgrep` is the reverse: what you installed by hand
+becomes shtar's to remove. `adopt` prints statements and claims nothing;
+claiming what it found is your call, and a loop in your config. Orphans are removed in reverse `:after` order -- a cargo package before
+the toolchain it needs.
+
+Only one `sync` changes the record at a time: a second one, say from a timer,
+stops with exit 3 rather than writing over the first one's entries. The lock is
+`flock` on `record.sexp.lock`, so a crashed run never leaves it behind.
+
+** Locks are a key, not a feature
+
+A backend that says `:lock` has its answer stored in the entry:
+
+#+begin_src lisp
+(defbackend apt
+  ...
+  :lock "dpkg-query -W -f '${Version}' {1}")
+#+end_src
+
+- `check` reports `[drift]` when the answer changes ("locked at 1.0, now 2.0");
+  `sync` reports it and records the new value.
+- A reinstall is handed the recorded value as `$SHTAR_LOCK` (`*lock*` in a
+  `:lisp` backend). Pinning to it is the backend's choice:
+  `cargo install {1} ${SHTAR_LOCK:+--version $SHTAR_LOCK}`.
+- No `:lock`, no locks. Nothing else in the tool knows they exist.
+
+A lockfile to share between machines is a function over `(record-entries)`:
+
+#+begin_src lisp
+(defun locks ()
+  (format nil "~{~a~%~}"
+          (loop for e in (record-entries)
+                when (getf e :lock)
+                  collect (format nil "~a ~{~a~^ ~} ~a"
+                                  (getf e :backend) (getf e :args) (getf e :lock)))))
+#+end_src
+
+`${...}` in any template is the shell's and is left alone; only `{}`, `{*}` and
+`{1}`.. are shtar's.
+
 * Verbs
 
 #+begin_src sh
 shtar check            # probe everything, change nothing. exit 1 if unsatisfied
 shtar sync             # probe, then apply what is missing
-shtar sync --prune     # also remove what a :list backend has and the file does not
+shtar sync --prune     # also remove everything a :list backend has and the file
+                       # does not name -- including what shtar never installed
 shtar emit sh          # the run, as a shell script for a machine without shtar
 shtar emit sexp        # the statements as config again -- it reads back in
 shtar adopt apt        # print statements for what apt already provides
@@ -121,7 +198,7 @@ shtar ANY-OTHER-WORD   # a function your config defines
 
 Options: `--config PATH` (`-` reads standard input), `--dir PATH`,
 `--backend-dir PATH` (a colon separated search path; later directories shadow
-earlier ones), `--prune`.
+earlier ones), `--prune`, `--record PATH`, `--no-record`.
 
 Exit codes: `0` fine, `1` something unsatisfied or failed, `2` your file or a
 backend is wrong, `3` the machine refused, `4` shtar broke.
@@ -247,7 +324,9 @@ Backends: `find-backend`, `backend-names`, `items`.
 Text: `arg-string`, `home`, `join-args`, `lines`, `json-string`.
 
 Results: `check-all`, `sync-all`, `prune`, `result-backend`, `result-args`,
-`result-inverted`, `result-state`, `result-detail`.
+`result-inverted`, `result-state`, `result-detail`, `result-lock`.
+
+Record: `record-entries`, and `*lock*` inside a `:lisp` backend.
 
 Hooks: `add-hook`, `hooks`, `hook-names`.
 
@@ -261,7 +340,7 @@ order.
 
 * What it does not do
 
-No state file, no lockfile, no confirmation prompts, no dry-run flag (that is
+One state file -- the record -- and nothing else: no confirmation prompts, no dry-run flag (that is
 `emit`), no rollback, no transactions, no dependency graph between statements, no
 profiles, no per-user scoping, no `--jobs`, no json/batch/timeout flags. `sync`
 runs backends as you, and a wrong template runs the wrong thing. Everything that
@@ -278,6 +357,7 @@ is not a statement is somebody else's job -- usually yours, six lines of config.
 | `src/verbs.lisp`      | `absent`, `include` -- the two builtins                 |
 | `src/backend.lisp`    | backend struct, `defbackend`, loading, `:after` layers  |
 | `src/run.lisp`        | the only code that starts a process                     |
+| `src/record.lisp`     | what shtar installed, per config: the record and its file |
 | `src/parallel.lisp`   | threads                                                  |
 | `src/hook.lisp`       | events and who hears them                                |
 | `src/engine.lisp`     | check / sync / prune / adopt / the policies              |

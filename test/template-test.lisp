@@ -26,6 +26,11 @@
              (format t "FAIL ~a (expected an error, got none)~%" label))
     (shtar.conditions:config-error () (format t "ok   ~a~%" label))))
 
+;;; ${...} is the shell's, so the shipped apt :list and a ${X:-default} work.
+(is "shell braces are left alone" "dpkg-query -f '${binary:Package}' -W ripgrep"
+    (expand "dpkg-query -f '${binary:Package}' -W {1}" '("ripgrep")))
+(is "a shell default beside a placeholder" "echo ${V:-1.0} x" (expand "echo ${V:-1.0} {1}" '("x")))
+
 ;;; {} and {*}: every argument, in order.
 (is "all arguments" "a x y b" (expand "a {} b" '("x" "y")))
 (is "star is the same as empty braces" "x y" (expand "{*}" '("x" "y")))

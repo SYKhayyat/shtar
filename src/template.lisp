@@ -38,7 +38,9 @@ a number is printed. Anything else is a mistake in the config."
     (t (fail 'config-error "unknown placeholder {~a} (use {} {*} or {1}..{n})" key))))
 
 (defun expand (template args)
-  "Replace {} / {*} (all arguments, space separated) and {1}{2}... in TEMPLATE."
+  "Replace {} / {*} (all arguments, space separated) and {1}{2}... in TEMPLATE.
+A brace after $ is the shell's -- ${HOME}, ${Version}, ${X:-default} -- and is
+left alone, so a template can be real shell."
   (let* ((args (mapcar #'arg-string args))
          (n (length template)))
     (with-output-to-string (out)
@@ -46,6 +48,7 @@ a number is printed. Anything else is a mistake in the config."
             while (< i n)
             do (let ((c (char template i)))
                  (if (and (char= c #\{)
+                          (not (and (plusp i) (char= (char template (1- i)) #\$)))
                           (position #\} template :start (1+ i)))
                      (let* ((close (position #\} template :start (1+ i)))
                             (key (subseq template (1+ i) close)))

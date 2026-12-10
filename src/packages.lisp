@@ -34,14 +34,22 @@
            #:backend-revert #:backend-list #:backend-run
            #:backend-after #:backend-parallel
            #:backend-when #:backend-retry #:backend-on-failure
-           #:backend-lisp #:backend-timeout
+           #:backend-lisp #:backend-timeout #:backend-lock
            #:register #:find-backend #:load-backends #:backend-names
            #:layers #:*backends* #:*backend-dir*))
 
 ;;; The only code that touches the operating system.
 (defpackage :shtar.run
   (:use :cl :shtar.conditions :shtar.template :shtar.statement :shtar.backend)
-  (:export #:run-sh #:command-for #:probe #:enact #:items #:succeeded #:*env*))
+  (:export #:run-sh #:command-for #:probe #:enact #:items #:succeeded #:*env*
+           #:lock-of #:lock-capable-p #:*lock*))
+
+;;; What shtar did, so that deleting a line can take the thing back out.
+(defpackage :shtar.record
+  (:use :cl :shtar.conditions :shtar.template :shtar.statement :shtar.backend)
+  (:export #:*record-path* #:*record-key* #:recording-p #:statement-key #:entry-key
+           #:make-entry #:entry-statement #:record-entries #:save-entries
+           #:orphans #:orphan-statements #:with-record-held #:forget #:claim))
 
 ;;; Events, and who hears them. No dependency on the engine, so both can use it.
 (defpackage :shtar.hook
@@ -51,6 +59,7 @@
 ;;; The output half of emit: formats, and how to add one.
 (defpackage :shtar.render
   (:use :cl :shtar.conditions :shtar.template :shtar.statement :shtar.backend :shtar.run)
+  (:import-from :shtar.record #:orphan-statements)
   (:export #:emit #:defrenderer #:register-renderer #:renderer #:renderer-names
            #:statements #:arg-string #:home #:join-args #:lines
            #:statement-backend #:statement-args #:statement-inverted #:statement-site
@@ -64,8 +73,9 @@
 ;;; check / sync / emit / prune / adopt, expressed over statements.
 (defpackage :shtar.engine
   (:use :cl :shtar.conditions :shtar.template :shtar.statement
-        :shtar.backend :shtar.run :shtar.parallel :shtar.hook)
+        :shtar.backend :shtar.run :shtar.parallel :shtar.hook :shtar.record)
   (:export #:result #:make-result #:result-stmt #:result-state #:result-detail
+           #:result-lock
            #:check-all #:sync-all #:prune #:adopt))
 
 ;;; Turning results into lines.
@@ -79,6 +89,7 @@
 (defpackage :shtar.cli
   (:use :cl :shtar.conditions :shtar.statement :shtar.backend
         :shtar.sexp :shtar.engine :shtar.render :shtar.report)
+  (:import-from :shtar.record #:*record-path* #:*record-key*)
   (:export #:main #:main-entry #:arguments))
 
 ;;; The config language. Its verbs are interned here at load time, one per
