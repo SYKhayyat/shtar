@@ -14,8 +14,12 @@ e2e:
 	sh test/run.sh
 
 # A saved image starts without compiling anything: same program, no ASDF.
+# SBCL parses a few words of its own before MAIN runs (--help, --version,
+# --core), so the image is invoked with --end-runtime-options:
+#     ./shtar-core --end-runtime-options check
 image:
 	$(SBCL) $(SBFLAGS) --load run-image.lisp
+	@echo "built ./shtar-core -- run it as: ./shtar-core --end-runtime-options VERB"
 
 clean:
 	rm -f shtar-core

@@ -259,7 +259,12 @@ runs the wrong thing. Everything that is not a statement is somebody else's job.
 ./shtar check --dir . --config example/config.lisp   # development, via sbcl
 make test                                            # unit + end to end
 make image                                           # ./shtar-core, no ASDF at startup
+./shtar-core --end-runtime-options check             # 7 ms, not 900 ms
 #+end_src
 
 The end-to-end suite uses fake backends in a throwaway `$HOME`: nothing outside
 the temporary directory is touched and no root is needed.
+
+The saved image needs `--end-runtime-options` before the verb because SBCL parses
+a few words of its own (`--help`, `--version`, `--core`) before the program runs.
+The `./shtar` wrapper is exempt: it passes `--` for you.

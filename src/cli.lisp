@@ -53,6 +53,7 @@ or, the same thing as one command that is given the action word:
 saved image (argv = shtar check ...) and the script wrapper (sbcl run.lisp ...)."
   (loop for argument in (rest sb-ext:*posix-argv*)
         unless (or (string= argument "--")
+                   (string= argument "--end-runtime-options")
                    (search "run.lisp" argument))
           collect argument))
 
