@@ -39,6 +39,15 @@ expect_lines() {     # label file count
     if [ "$n" -eq "$3" ]; then ok "$1"; else bad "$1 ($n lines in $2, wanted $3)"; cat "$2" 2>/dev/null; fi
 }
 
+# wait_for FILE [tenths] -- 0 when FILE appears, 1 when it does not.
+# A bounded poll, not a sleep: a test that waits for the thing it needs cannot
+# flake because a machine was busy.
+wait_for() {
+    n=0
+    while [ ! -e "$1" ] && [ "$n" -lt "${2:-100}" ]; do sleep 0.05; n=$((n + 1)); done
+    [ -e "$1" ]
+}
+
 expect_faster_than() {  # label milliseconds-not-exceeded actual-ms limit-ms
     if [ "$2" -lt "$3" ]; then ok "$1 (${2}ms)"; else bad "$1 (${2}ms, wanted under ${3}ms)"; fi
 }

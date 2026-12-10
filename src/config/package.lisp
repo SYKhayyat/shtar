@@ -6,4 +6,5 @@
 
 (defpackage :shtar-user
   (:use :cl)
-  (:shadow #:absent #:include))
+  (:shadow #:absent #:include)
+  (:export #:*provided*))

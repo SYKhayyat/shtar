@@ -29,3 +29,10 @@
   timeout                      ; seconds a statement may take before it is abandoned
   lock)                        ; what a statement resolved to: a template, a function
                                ; of the args, or T to ask the :run command / :lisp function
+
+(defun backend-fields (backend)
+  "The keys BACKEND sets, in the order a reader wants them: what it can do."
+  (loop for slot in '(check apply revert list run after parallel
+                      retry timeout when on-failure lisp lock)
+        for value = (slot-value backend slot)
+        when value collect (cons slot value)))

@@ -12,12 +12,42 @@
       (format nil "~a/config.lisp" (shtar-directory options))))
 
 (defun backend-directory (options)
+  "The search path: yours first, then the backends shipped with this shtar.
+Later directories win in LOAD-BACKENDS, so a user backend shadows a shipped one."
   (or (getf options :backend-dir)
-      (format nil "~a/backends" (shtar-directory options))))
+      (search-path (format nil "~a/backends" (shtar-directory options))
+                   (shipped "backends"))))
+
+(defun search-path (own shipped)
+  (if shipped (format nil "~a:~a" own shipped) own))
+
+(defun shipped (kind)
+  "KIND ('backends' or 'lib') from the installed share directory, when it exists.
+$SHTAR_SHIPPED names that directory outright, which a checkout and a test use."
+  (let ((root (shipped-root)))
+    (when root
+      (let ((path (probe-file (merge-pathnames (format nil "~a/" kind) root))))
+        (and path (string-right-trim "/" (namestring path)))))))
+
+(defun shipped-root ()
+  (let ((directory (or (environment "SHTAR_SHIPPED") (installed-root))))
+    (and directory (probe-file directory) (as-directory directory))))
+
+(defun installed-root ()
+  "PREFIX/share/shtar, from the binary's own directory: bin/shtar -> ../share/shtar."
+  (let ((binary (binary-path)))
+    (when binary
+      (merge-pathnames "../share/shtar/"
+                       (make-pathname :defaults (pathname binary)
+                                      :name nil :type nil :version nil)))))
+
+(defun binary-path ()
+  (or (probe-file "/proc/self/exe") (first sb-ext:*posix-argv*)))
 
 (defun lib-directory (options)
+  "Where (include \"name\") looks after the file's own directory: yours, then shipped."
   (or (getf options :lib-dir)
-      (format nil "~a/lib" (shtar-directory options))))
+      (search-path (format nil "~a/lib" (shtar-directory options)) (shipped "lib"))))
 
 (defun record-file (options)
   "Machine state, so never in the config directory: that one is meant for git,
@@ -46,4 +76,11 @@ standard input -- a config with no name has nothing to come back to."
 
 (defun backend-environment (options)
   (list (format nil "SHTAR_DIR=~a" (shtar-directory options))
-        (format nil "SHTAR_BACKEND_DIR=~a" (backend-directory options))))
+        (format nil "SHTAR_BACKEND_DIR=~a" (own-backend-directory options))))
+
+(defun own-backend-directory (options)
+  "The search path is several directories; a backend script lives in one. That is
+where a backend finds its own files, so it is the first directory that exists --
+yours, or the shipped one when you have none."
+  (let ((dirs (split-path (backend-directory options))))
+    (or (find-if #'probe-file dirs) (first dirs))))

@@ -53,3 +53,8 @@ is only ever asked `check' and `revert' instead of `check' and `apply'."
 (defun config-path ()
   "The config file being run, as an absolute path; NIL for standard input."
   shtar.record:*record-key*)
+
+(defparameter *provided* nil
+  "Every function the tool itself put in this package: the builtins here and the
+vocabulary imported after them, filled in by vocabulary.lisp. What is not in here,
+and is not a backend, is a function you wrote.")

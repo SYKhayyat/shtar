@@ -10,8 +10,9 @@
                  (command-for backend action args))))
 
 (defun write-comment (out statement label)
-  (format out "~%# ~a  (~a)~%" label
-          (if (stmt-inverted statement) "must be absent" "must be present")))
+  (format out "~%# ~a  (~a)~@[  ~a~]~%" label
+          (if (stmt-inverted statement) "must be absent" "must be present")
+          (site-label statement)))
 
 (defun write-guard (out statement action check command)
   (cond

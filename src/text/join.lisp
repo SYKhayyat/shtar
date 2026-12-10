@@ -7,6 +7,11 @@
           do (princ arg out)
           when rest do (princ separator out))))
 
+(defun first-line (text)
+  "TEXT up to its first newline: one line of a command's output, for a report."
+  (let ((newline (position #\Newline text)))
+    (if newline (subseq text 0 newline) text)))
+
 (defun lines (text)
   "Non-empty trimmed lines of command output."
   (let ((out '()))

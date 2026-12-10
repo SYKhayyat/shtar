@@ -15,4 +15,5 @@
 (defpackage :shtar.process
   (:use :cl :shtar.conditions)
   (:export #:spawn #:kill-tree #:abandon #:run-sh #:run-sh-with-timeout #:succeeded
+           #:*shell*
            #:*env* #:*lock*))

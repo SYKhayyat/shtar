@@ -8,7 +8,7 @@
   "Long options that take the next word as their value.")
 
 (defparameter *flag-options*
-  '(("--prune" . :prune) ("--no-record" . :no-record)
+  '(("--prune" . :prune) ("--no-record" . :no-record) ("--all" . :all)
     ("--help" . :help) ("--version" . :version))
   "Long options that are their own value.")
 

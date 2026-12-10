@@ -1,6 +1,43 @@
 #+TITLE: shtar
 #+SUBTITLE: the file says what shall be, the backends say how
 
+* Quickstart
+
+#+begin_src sh
+make install            # the image, on PATH, with its backends
+shtar init              # write a config that already works
+shtar check             # 1: one thing missing
+shtar sync              # 0: made it so
+shtar commands          # everything you can call, and what your file defines
+shtar describe check    # what one of them means
+shtar doctor            # what this machine has, and what it lacks
+#+end_src
+
+From a checkout `./shtar VERB` runs the sources; `make image` writes
+`./shtar-core`, and that is what `make install` copies. The image starts in about
+30 ms; the sources take about a second, because they compile first. Use the image
+for anything you type by hand.
+
+* shtar is only architecture
+
+shtar owns the loop -- a statement, a probe, a change, a record -- and nothing
+else. It does not know what a package is, which manager this machine uses, or what
+a report should look like: those are a backend, a line in a module, a function in
+your file.
+
+That is the trade Emacs makes. The editor is the architecture; the useful part is
+what you write on top of it, in the same language, in the same session. So the
+tool is small on purpose and the file is a program on purpose: if you want a
+feature, you already have the language it would have been written in.
+
+#+begin_src lisp
+(defun locks ()                     ; shtar locks -- a report nobody shipped
+  (format nil "~{~a~^ ~}"
+          (loop for e in (record-entries)
+                when (getf e :lock)
+                  collect (format nil "~a=~a" (cl:first (getf e :args)) (getf e :lock)))))
+#+end_src
+
 * The model
 
 A config file lists statements. A statement is a call to a *backend*. A backend
@@ -221,17 +258,45 @@ shtar emit sh          # the run, as a shell script for a machine without shtar
 shtar emit sexp        # the statements as config again -- it reads back in
 shtar adopt apt        # print statements for what apt already provides
 shtar backends         # list the backends it found
+shtar commands         # what you can call: verbs, backends, your own functions
+shtar describe NAME    # one verb's docstring, one backend's keys, one function's doc
+shtar doctor           # what this machine has: shell, backends, config, record
+shtar init [DIR]       # write a config that already works
+shtar repl             # the config language, live, one form at a time
+shtar completion bash  # or zsh
+shtar help [VERB]      # the manual's shape, or one verb's page
 shtar ANY-OTHER-WORD   # a function your config defines
 #+end_src
 
 Options: `--config PATH` (`-` reads standard input), `--dir PATH`,
 `--backend-dir PATH` (a colon separated search path; later directories shadow
 earlier ones), `--lib-dir PATH` (the same, for `include`; default `<dir>/lib`),
-`--prune`, `--record PATH`, `--no-record`.
+`--prune`, `--record PATH`, `--no-record`, `--all`.
 
 Exit codes: `0` fine, `1` something unsatisfied or failed, `2` your file or a
 backend is wrong, `3` the machine refused, `4` shtar broke, `130` you interrupted
 it.
+
+* Finding your way
+
+The tool answers questions about itself, so the manual is not the only way in.
+
+#+begin_src sh
+shtar commands [PATTERN]   # verbs, backends, and the functions your file defines
+shtar commands --all       # also the functions shtar provides to a config
+shtar describe NAME        # a verb's docstring, a backend's keys, a function's doc
+shtar doctor               # shell, backends, config, record: what this machine lacks
+shtar repl                 # the config language, live
+#+end_src
+
+`repl` reads one form per line -- and keeps reading while the parentheses are open
+-- evaluates it in the config's package, and has six colon commands: `:help`,
+`:check`, `:sync`, `:emit`, `:statements`, `:quit`. A broken form is a message,
+not an exit; that is what a session is for.
+
+Every result line names the form that produced it -- `[ -- ] dir  ~/notes
+(config.lisp:4)` -- and so does every line `emit sh` writes. The output can always
+be traced back to the file that asked for it.
 
 * One rule about functions
 
@@ -383,6 +448,7 @@ point `--lib-dir` at it.
 | `guard` | a sync that would remove more than `*guard-limit*` things (10), or anything in `*protected*`, stops first. `SHTAR_GUARD=off` lets one run through |
 | `history` | `shtar history`: what each kept record added and removed. `shtar rollback N`: make the machine hold what shtar had installed N changes ago; the next sync puts the file's view back |
 | `edit` | `shtar add apt ripgrep` appends `(apt "ripgrep")` and syncs; `shtar drop apt ripgrep` deletes that exact line and syncs, which removes it |
+| `managers` | `(pkg "ripgrep")` declares a package with whichever of apt, dnf, pacman, zypper, apk or brew is on `PATH`; `:via` pins one line, `(pkg "nodejs" :dnf "node")` renames it under one manager, `*managers*` reorders the set |
 
 If a module needs something the vocabulary does not give, the vocabulary grows
 by a primitive; the module does not reach inside.
@@ -428,7 +494,8 @@ does.
 | `src/engine/`     | check / sync / prune / adopt / the policies                   |
 | `src/report/`     | the `[ ok ]` lines and the summary                            |
 | `src/config/`     | the config language: its package, builtins, and vocabulary    |
-| `src/cli/`        | arguments, paths, exit codes, commands by name                |
+| `src/cli/`        | the verb table, arguments, paths, exit codes, and the verbs that describe the tool to itself |
+| `doc/`            | `reference.org`, generated from the verb table by `make doc`  |
 | `backends/*.lisp`     | backends: apt pacman brew flatpak npm pipx cargo github gsettings symlink dir file service pipe |
 | `lib/*.lisp`          | modules: guard, history, edit                             |
 | `example/config.lisp` | a config that uses them                                 |
@@ -437,8 +504,10 @@ does.
 
 #+begin_src sh
 ./shtar check --dir . --config example/config.lisp   # development, via sbcl
-make test                                            # unit, end to end, the shape check, the src/ line budget
+make test                                            # unit, e2e, shape, generated doc, budget
 make shape                                           # no file over 100 lines, no function over 10
+make doc                                             # doc/reference.org, from the verb table
+make install                                         # image + backends under $PREFIX
 make image                                           # ./shtar-core, no ASDF at startup
 ./shtar-core --end-runtime-options check             # 7 ms, not 900 ms
 #+end_src
@@ -446,6 +515,23 @@ make image                                           # ./shtar-core, no ASDF at 
 CI builds the image on Linux, macOS and Windows. On Windows the templates run
 through the `sh` on `PATH` (Git's or MSYS2's), so backends written for a Unix
 shell stay shell.
+
+What the numbers are, measured rather than claimed, on one ordinary machine:
+
+| what | time |
+|------+------|
+| the image answers `--version` (start, read nothing) | 35 ms |
+| `check` of 10 statements | 150 ms |
+| `check` of 100 statements | 1.2 s |
+| `./shtar` from a checkout (compiles first) | 0.9 s |
+
+The cost is one `sh` per statement -- about 11 ms on that machine -- and it is
+what a probe is. It is linear and it does not grow with the machine: a config of
+50 lines is a fifth of a second. That is why the image is what gets installed.
+
+An image run from a checkout, rather than an installed one, finds `backends/` with
+`SHTAR_SHIPPED=$PWD`; an install finds `$PREFIX/share/shtar` from the binary's own
+path with nothing to set.
 
 The end-to-end suite uses fake backends in a throwaway `$HOME`: nothing outside
 the temporary directory is touched and no root is needed.

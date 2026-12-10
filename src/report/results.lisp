@@ -22,9 +22,10 @@
 
 (defun print-result (result width stream)
   (let ((statement (result-stmt result)))
-    (format stream "~a ~va  ~a~%" (tag (result-state result)) width
+    (format stream "~a ~va  ~a~@[  (~a)~]~%" (tag (result-state result)) width
             (stmt-backend statement)
-            (join-args (mapcar #'arg-string (stmt-args statement))))
+            (join-args (mapcar #'arg-string (stmt-args statement)))
+            (site-label statement))
     (when (detail-worthy-p result)
       (format stream "       ~a~%" (result-detail result)))))
 

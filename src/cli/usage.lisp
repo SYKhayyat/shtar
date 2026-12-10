@@ -1,18 +1,18 @@
+;;;; The manual's shape, and the per-verb page. The verb list is generated from
+;;;; the table in verbs.lisp, so usage cannot fall behind the dispatch.
+
 (in-package :shtar.cli)
 
-(defparameter *usage*
+(defparameter *usage-head*
   "shtar -- the file says what shall be, the backends say how.  README.org is the
 manual; this is the shape of it.
 
 usage: shtar [VERB] [options]
 
-  check              probe every statement, change nothing; exit 1 if unsatisfied
-  sync               probe, then apply what is missing; --prune also removes
-  emit FORMAT        print the run: sh (default), sexp, or a config's DEFRENDERER
-  adopt BACKEND      print statements for what BACKEND already provides
-  backends           list the backends found
-  forget|claim BACKEND ARG...  stop, or start, treating a thing as shtar's --
-                     deleting the line removes it only if the record says so
+")
+
+(defparameter *usage-tail*
+  "
   ANY OTHER WORD     a function the config defines, called with the rest of the
                      command line as strings; a string it returns is printed
 
@@ -26,6 +26,7 @@ usage: shtar [VERB] [options]
   --record PATH      where shtar remembers what it installed ($XDG_STATE_HOME/
                      shtar/record.sexp, then ~/.local/state/...)
   --no-record        remember nothing: deleting a line stops managing it
+  --all              commands only: also list the functions shtar provides
   --help, --version
 
 A backend is four commands (check, apply, revert, list), or one command given the
@@ -34,3 +35,28 @@ action word (:run), or a Lisp function (:lisp); README.org has the rest.
 exit: 0 fine, 1 missing or failed, 2 your file or a backend is wrong, 3 the
 machine refused, 4 shtar broke, 130 interrupted.
 ")
+
+(defun usage-text () (concatenate 'string *usage-head* (verb-table) *usage-tail*))
+
+(defun verb-table ()
+  (with-output-to-string (out)
+    (dolist (verb *verbs*) (write-verb-line out verb))))
+
+(defun verb-left (verb)
+  (string-trim " " (format nil "~a ~a" (verb-word verb) (verb-args verb))))
+
+(defun write-verb-line (out verb)
+  (format out "  ~va~a~%" 22 (verb-left verb) (verb-summary verb)))
+
+(defun print-usage (&optional options)
+  "The whole manual, or one verb's page when it is named."
+  (let ((name (first (and options (getf options :positional)))))
+    (if name (verb-page name) (format t "~a" (usage-text))))
+  0)
+
+(defun verb-page (name)
+  (let ((verb (find-verb (intern (string-upcase name) :keyword))))
+    (unless verb
+      (fail 'config-error "no verb ~a. shtar commands lists them" name))
+    (format t "~a~%~a~%~%~a~%" (verb-left verb) (verb-summary verb)
+            (or (documentation (verb-function verb) 'function) ""))))

@@ -5,7 +5,7 @@
 ;;;; reader cannot run anything, and the runner cannot parse text.
 
 (asdf:defsystem "shtar"
-  :version "0.1.0"
+  :version "0.2.0"
   :description "Declarative machine state: the file says what shall be, the backends say how."
   :license "MIT"
   :serial t
@@ -33,8 +33,8 @@
                    (:file "form") (:file "hint") (:file "read-file")))
      (:module "backend"
       :serial t
-      :components ((:file "package") (:file "struct") (:file "contract")
-                   (:file "register") (:file "define") (:file "lookup")
+      :components ((:file "package") (:file "struct") (:file "register")
+                   (:file "contract") (:file "define") (:file "lookup")
                    (:file "load") (:file "layers")))
      (:module "process"
       :serial t
@@ -78,6 +78,10 @@
       :components ((:file "package") (:file "builtins") (:file "vocabulary")))
      (:module "cli"
       :serial t
-      :components ((:file "package") (:file "usage") (:file "parse")
-                   (:file "paths") (:file "configuration") (:file "commands")
-                   (:file "main")))))))
+      :components ((:file "package") (:file "version") (:file "verbs")
+                   (:file "usage") (:file "parse") (:file "paths")
+                   (:file "configuration") (:file "run-verbs")
+                   (:file "user-commands") (:file "discover") (:file "describe")
+                   (:file "doctor") (:file "programs")
+                   (:file "init") (:file "repl") (:file "completion")
+                   (:file "reference") (:file "dispatch") (:file "main")))))))

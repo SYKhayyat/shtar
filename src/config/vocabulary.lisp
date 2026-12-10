@@ -36,4 +36,12 @@
                      'shtar.render:statement-inverted 'shtar.render:statement-site
                      'shtar.render:statement-check 'shtar.render:statement-action
                      'shtar.render:statement-command))
-      (import symbol package))))
+      (import symbol package))
+    ;; What the tool provided, captured once the imports are in place: CL's own
+    ;; symbols are inherited here, and a backend's verb is invented per config,
+    ;; so neither belongs in the list.
+    (setf shtar-user:*provided*
+          (loop for symbol being the symbols of package
+                for status = (nth-value 1 (find-symbol (symbol-name symbol) package))
+                when (and (fboundp symbol) (not (eq status :inherited)))
+                  collect symbol))))

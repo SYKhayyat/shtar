@@ -1,9 +1,5 @@
 (in-package :shtar.run)
 
-(defun first-line (text)
-  (let ((newline (position #\Newline text)))
-    (if newline (subseq text 0 newline) text)))
-
 (defun command-for (backend action args)
   "The shell command for BACKEND doing ACTION with ARGS, or NIL if the backend
 cannot do that action.

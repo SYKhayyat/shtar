@@ -182,44 +182,22 @@ expect_in   "and it says so" "includes itself"
 section
 ### parallel across backends, serial within one ---------------------------
 
-cat > "$cfg/backends/slow-a.lisp" <<'LISP'
-(defbackend slow-a
+# Not a stopwatch: each backend's apply waits for the other to have started, so
+# the run can only finish if both were running at once. In sequence, the first
+# waits out its bound and fails, which is the failure this reports.
+cat > "$cfg/backends/wait-a.lisp" <<'LISP'
+(defbackend wait-a
   :check "false"
-  :apply "sleep 0.4")
+  :apply ": > \"$HOME/a-started\"; n=0; while [ ! -e \"$HOME/b-started\" ] && [ $n -lt 100 ]; do sleep 0.05; n=$((n+1)); done; test -e \"$HOME/b-started\"")
 LISP
-cat > "$cfg/backends/slow-b.lisp" <<'LISP'
-(defbackend slow-b
+cat > "$cfg/backends/wait-b.lisp" <<'LISP'
+(defbackend wait-b
   :check "false"
-  :apply "sleep 0.4")
+  :apply ": > \"$HOME/b-started\"; n=0; while [ ! -e \"$HOME/a-started\" ] && [ $n -lt 100 ]; do sleep 0.05; n=$((n+1)); done; test -e \"$HOME/a-started\"")
 LISP
-cat > "$cfg/config.lisp" <<'LISP'
-(slow-a "1")
-(slow-b "1")
-LISP
-# One backend, to measure startup and a single sleep.
-cat > "$cfg/config.lisp" <<'LISP'
-(slow-a "1")
-LISP
-start=$(date +%s%N)
+printf '(wait-a "1")\n(wait-b "1")\n' > "$cfg/config.lisp"
 run sync
-end=$(date +%s%N)
-one=$(( (end - start) / 1000000 ))
-
-cat > "$cfg/config.lisp" <<'LISP'
-(slow-a "1")
-(slow-b "1")
-LISP
-start=$(date +%s%N)
-run sync
-end=$(date +%s%N)
-two=$(( (end - start) / 1000000 ))
-expect_code "two slow backends sync" 0
-# Parallel means the second backend costs nearly nothing on top of the first.
-if [ "$two" -lt $(( one + 400 )) ]; then
-    ok "backends ran in parallel (one=${one}ms, two=${two}ms)"
-else
-    bad "backends ran one after the other (one=${one}ms, two=${two}ms)"
-fi
+expect_code "two backends that each wait for the other both run" 0
 
 section
 ### :after ----------------------------------------------------------------
@@ -345,21 +323,95 @@ run sync
 expect_code "a circular :after is refused" 2
 expect_in   "and it names the cycle" "circular"
 
+# The same barrier inside one backend: each statement waits until both have
+# started, which can only happen if :parallel really ran them together.
 cat > "$cfg/backends/wide.lisp" <<'LISP'
-(defbackend wide :parallel t :check "false" :apply "sleep 0.4")
+(defbackend wide
+  :parallel t
+  :check "false"
+  :apply ": > \"$HOME/wide-{1}-started\"; n=0; while [ \"$(ls \"$HOME\"/wide-*-started 2>/dev/null | wc -l)\" -lt 2 ] && [ $n -lt 100 ]; do sleep 0.05; n=$((n+1)); done; [ \"$(ls \"$HOME\"/wide-*-started 2>/dev/null | wc -l)\" -ge 2 ]")
 LISP
-printf '(wide "1")\n' > "$cfg/config.lisp"
-start=$(date +%s%N); run sync; end=$(date +%s%N)
-wide_one=$(( (end - start) / 1000000 ))
 printf '(wide "1")\n(wide "2")\n' > "$cfg/config.lisp"
-start=$(date +%s%N); run sync; end=$(date +%s%N)
-wide_two=$(( (end - start) / 1000000 ))
-expect_code ":parallel sync succeeds" 0
-if [ "$wide_two" -lt $(( wide_one + 300 )) ]; then
-    ok ":parallel ran one backend's statements together (one=${wide_one}ms, two=${wide_two}ms)"
-else
-    bad ":parallel did not overlap (one=${wide_one}ms, two=${wide_two}ms)"
-fi
+run sync
+expect_code ":parallel ran one backend's statements together" 0
+
+section
+### the environment: commands, describe, doctor, init, repl, completion ----
+# The Emacs half: the tool can say what it can do, what a name means, and what
+# this machine has -- without the manual, and without a config that works.
+
+cat > "$cfg/config.lisp" <<'LISP'
+(mark "env")
+(defun tally ()
+  "How many statements the file asked for."
+  (format nil "~a statement(s)" (length (statements))))
+LISP
+
+run commands
+expect_code "commands runs" 0
+expect_in   "and lists the verbs" "check"
+expect_in   "and the functions the config defines" "tally"
+expect_in   "and the backends" "backends"
+
+run commands tally
+expect_in   "a pattern narrows the list" "How many statements"
+run commands --all
+expect_in   "--all adds what shtar provides" "forget"
+
+run describe tally
+expect_in   "describe explains a config function" "How many statements"
+run describe mark
+expect_in   "describe explains a backend" ":apply"
+run describe check
+expect_in   "describe explains a verb" "Probe every statement"
+run describe nosuchname
+expect_code "an unknown name is refused" 2
+expect_in   "and the refusal says where to look" "shtar commands"
+
+run doctor
+expect_code "doctor runs" 0
+expect_in   "and reports the shell" "shell"
+expect_in   "and the config" "config"
+expect_in   "and the backends" "backends"
+run doctor --no-record
+expect_in   "--no-record is reported rather than hidden" "--no-record"
+expect_code "and is not a problem" 0
+
+run init "$tmp/fresh"
+expect_code "init writes a config" 0
+expect_in   "and says what to run next" "shtar check"
+run check --dir "$tmp/fresh"
+expect_code "the file init wrote is a config that checks" 1
+expect_in   "with a backend defined in the file itself" "hello"
+run sync --dir "$tmp/fresh"
+expect_code "and it syncs" 0
+run check --dir "$tmp/fresh"
+expect_code "and converges" 0
+run init "$tmp/fresh"
+expect_code "init never overwrites a config" 2
+
+run completion bash
+expect_in "completion writes a bash function" "complete -F _shtar shtar"
+run completion zsh
+expect_in "completion writes a zsh function" "compdef _shtar shtar"
+run completion fish
+expect_code "completion refuses a shell it cannot write" 2
+
+cat > "$cfg/config.lisp" <<'LISP'
+(mark "env")
+(defun tally ()
+  "How many statements the file asked for."
+  (format nil "~a statement(s)" (length (statements))))
+LISP
+printf '(statements)\n(tally)\n(nosuchform)\n:quit\n' | "$SHTAR" repl > "$home/repl.out" 2>&1
+code=$?
+expect_code "repl exits 0 on :quit" 0
+expect_file_in "the repl printed the file's statements" "$home/repl.out" '(mark "env")'
+expect_file_in "and evaluated a function" "$home/repl.out" "1 statement(s)"
+expect_file_in "and survived a broken form" "$home/repl.out" "undefined"
+
+run check
+expect_in "a result line carries the file and line it came from" "config.lisp:1"
 
 section
 ### the command line itself -----------------------------------------------
@@ -600,16 +652,13 @@ cat > "$cfg/backends/slow-shell.lisp" <<'LISP'
 (defbackend slow-shell
   :timeout 0.3
   :check "false"
-  :apply "sleep 5")
+  :apply "sleep 0.5; : > \"$HOME/slow-survived\"")
 LISP
 printf '(slow-shell "x")\n' > "$cfg/config.lisp"
-start=$(date +%s%N)
 run sync
-end=$(date +%s%N)
-ms=$(( (end - start) / 1000000 ))
 expect_code "a command backend over :timeout fails rather than hanging" 1
 expect_in   "and says so" "timed out"
-if [ "$ms" -lt 3000 ]; then ok "and it was killed (${ms}ms, not 5s)"; else bad "the timeout did not kill it (${ms}ms)"; fi
+if wait_for "$home/slow-survived" 20; then bad "the timeout did not kill the command"; else ok "and the command was killed, not left to finish"; fi
 
 cat > "$cfg/backends/both.lisp" <<'LISP'
 (defbackend both
@@ -843,14 +892,17 @@ expect_in   "forgetting twice says there is nothing" "nothing recorded"
 if command -v flock >/dev/null; then   # util-linux; macOS has none
 state=$home/.local/state/shtar
 mkdir -p "$state"
-flock "$state/record.sexp.lock" sleep 1.5 &
+# The holder signals inside the lock, so "sync runs too early" cannot happen.
+rm -f "$tmp/lock-held" "$tmp/lock-release"
+flock "$state/record.sexp.lock" sh -c ': > "$1/lock-held"; while [ ! -e "$1/lock-release" ]; do sleep 0.05; done' sh "$tmp" &
 holder=$!
-sleep 0.3
+if wait_for "$tmp/lock-held"; then :; else bad "the lock holder never took the lock"; fi
 printf '(mark "b")\n' > "$cfg/config.lisp"
 run sync
 expect_code "a second sync while one holds the record is refused" 3
 expect_in   "and says why" "another shtar is changing this machine"
 expect_no_file "and installs nothing" "$home/marks/b"
+: > "$tmp/lock-release"
 wait "$holder"   # killing flock would leave its sleep holding the lock
 run sync
 expect_code "once it is free, sync runs" 0
@@ -972,6 +1024,57 @@ run drop mark zz
 expect_in   "dropping a line that is not there says so" "no line"
 
 section
+### managers: one line, whichever manager this machine has -----------------
+# The choice is made at read time from PATH, so check, sync, emit and the
+# record see an ordinary statement. A manager whose program is absent is
+# stepped over, not chosen because it was written first.
+
+cp -r "$root/lib" "$cfg/"
+cat > "$cfg/config.lisp" <<'LISP'
+(include "managers")
+(setf *managers* '((nosuchmanager "no-such-program-xyz") (mark "test")))
+(pkg "alpha")
+(pkg "beta" :via "mark")
+(pkg "gamma" :mark "delta")
+(absent (pkg "gone"))
+LISP
+
+run sync
+expect_code "pkg syncs through the manager that is here" 0
+expect_file "the manager whose program is absent was stepped over" "$home/marks/alpha"
+expect_file "an explicit :via is obeyed" "$home/marks/beta"
+expect_file "a manager can name the package differently" "$home/marks/delta"
+run check
+expect_code "and the lines read back as ordinary statements" 0
+
+# A manager this machine does not have, whose backend is defined: the line is
+# declared and skipped, so one file still serves a machine that lacks it.
+cat > "$cfg/backends/ghost.lisp" <<'LISP'
+(defbackend ghost
+  :check  "ghost-query -q {1}"
+  :apply  "ghost-install -y {1}"
+  :revert "ghost-remove -y {1}")
+LISP
+cat > "$cfg/config.lisp" <<'LISP'
+(include "managers")
+(setf *managers* '((ghost "ghost-query")))
+(pkg "epsilon")
+LISP
+run sync
+expect_code "a manager this machine lacks is a skip, not a failure" 0
+expect_in   "and it says which program is missing" "this machine has no ghost-install"
+expect_no_file "and installed nothing" "$home/marks/epsilon"
+
+cat > "$cfg/config.lisp" <<'LISP'
+(include "managers")
+(setf *managers* '((nosuchbackend "test")))
+(pkg "zeta")
+LISP
+run sync
+expect_code "a manager with no backend is a config error" 2
+expect_in   "and names it" "nosuchbackend is not a backend here"
+
+section
 ### emit sh is a shell script ------------------------------------------------
 # It was not: the sh renderer wrote Lisp comments, so the one artefact meant to
 # carry a config to a machine without shtar would not parse there.
@@ -1000,17 +1103,16 @@ section
 
 cat > "$cfg/backends/tree.lisp" <<'LISP'
 (defbackend tree
-  :timeout 0.3
+  :timeout 0.2
   :check "false"
-  :apply "sh -c 'sleep 2; : > \"$HOME/survived\"'")
+  :apply "sh -c 'sleep 0.5; : > \"$HOME/survived\"'")
 LISP
 printf '(tree "x")\n' > "$cfg/config.lisp"
 
 run sync
 expect_code "a command backend over :timeout fails rather than hanging" 1
 expect_in   "and says it timed out" "timed out"
-sleep 3
-expect_no_file "the command it abandoned was stopped with it" "$home/survived"
+if wait_for "$home/survived" 20; then bad "the command it abandoned was stopped with it"; else ok "the command it abandoned was stopped with it"; fi
 
 section
 ### a manager this machine does not have is a skip --------------------------
@@ -1057,18 +1159,21 @@ section
 # Ctrl-C on a slow manager is how a sync usually ends early. Written once at the
 # end, the record forgot everything the run had installed.
 
-cat > "$cfg/backends/wait.lisp" <<'LISP'
-(defbackend wait
+cat > "$cfg/backends/gate.lisp" <<'LISP'
+(defbackend gate
   :check "false"
-  :apply "sleep 5")
+  :apply ": > \"$HOME/gate-started\"; while [ ! -e \"$HOME/gate-open\" ]; do sleep 0.05; done")
 LISP
-printf '(mark "kept")\n(wait "long")\n' > "$cfg/config.lisp"
+printf '(mark "kept")\n(gate "long")\n' > "$cfg/config.lisp"
 
 ( "$SHTAR" sync >/dev/null 2>&1 ) &
 pid=$!
-sleep 1
+# The gate's apply records that it started, which is only reachable after the
+# first statement was applied and recorded: a wait for a fact, not for a clock.
+if wait_for "$home/gate-started"; then :; else bad "the second statement never started"; fi
 kill -9 "$pid" 2>/dev/null
 wait "$pid" 2>/dev/null
+: > "$home/gate-open"      # let the abandoned command exit
 record=$home/.local/state/shtar/record.sexp
 expect_file    "an interrupted sync kept a record" "$record"
 expect_file_in "and it holds what was already made true" "$record" 'kept'
@@ -1076,22 +1181,23 @@ expect_file_in "and it holds what was already made true" "$record" 'kept'
 section
 ### Ctrl-C is one line and exit 130 -----------------------------------------
 
-cat > "$cfg/backends/slowstop.lisp" <<'LISP'
-(defbackend slowstop
+cat > "$cfg/backends/gate.lisp" <<'LISP'
+(defbackend gate
   :check "false"
-  :apply "sleep 3; : > \"$HOME/after-interrupt\"")
+  :apply ": > \"$HOME/gate-started\"; while [ ! -e \"$HOME/gate-open\" ]; do sleep 0.05; done; : > \"$HOME/after-interrupt\"")
 LISP
-printf '(slowstop "x")\n' > "$cfg/config.lisp"
+printf '(gate "x")\n' > "$cfg/config.lisp"
 
 ( "$SHTAR" sync >"$home/int.log" 2>&1 ) &
 pid=$!
-sleep 1
+# Interrupt it while its command is certainly running, not after a guessed wait.
+if wait_for "$home/gate-started"; then ok "the sync was running when it was interrupted"; else bad "the sync never reached its command"; fi
 kill -INT "$pid" 2>/dev/null
 wait "$pid"
 code=$?
 if [ "$code" = 130 ]; then ok "an interrupt exits 130"; else bad "an interrupt exits 130 (exit $code)"; fi
 if grep -qF "Backtrace" "$home/int.log"; then bad "an interrupt is one line, not a backtrace"; else ok "an interrupt is one line, not a backtrace"; fi
-sleep 3
-expect_no_file "and the command it was running was stopped" "$home/after-interrupt"
+: > "$home/gate-open"      # if the tree survived, this lets it write the marker
+if wait_for "$home/after-interrupt" 20; then bad "the command it was running was stopped"; else ok "the command it was running was stopped"; fi
 
 summary

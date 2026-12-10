@@ -33,8 +33,10 @@ user's own backends shadow the shipped ones."
     (setf *backend-dir* (format nil "~{~a~^:~}" dirs))
     (clrhash *backends*)
     (clrhash *backend-origin*)
-    (mapc #'load-backend-directory dirs))
-  (check-backends-found))
+    (mapc #'load-backend-directory dirs)))
+
+;; Not checked here: a config may define its own backends with DEFBACKEND, so
+;; "none loaded" is only an error once the config file has been read.
 
 (defun load-backend-directory (dir)
   (dolist (file (directory-files dir))
