@@ -105,6 +105,8 @@ binary, or a wrapper around curl plugs in with no API to learn.
 | `:apply`      | make it true                                                     |
 | `:revert`     | make it untrue; what `(absent ...)` runs                         |
 | `:list`       | one item per line on stdout, everything this backend provides    |
+| `:check-many` | one command for the whole group: prints the arguments it finds satisfied |
+| `:list-complete` | `t` when `:list` is the whole truth, so one `:list` can answer `check` |
 | `:run`        | the command that receives the action word instead of templates   |
 | `:lisp`       | a function of (action, args) instead of any command              |
 | `:after`      | backend names that must finish first                             |
@@ -118,6 +120,19 @@ binary, or a wrapper around curl plugs in with no API to learn.
 Placeholders in templates: `{}` or `{*}` is every argument, `{1}` `{2}` are
 positions. A leading `~` in an argument becomes `$HOME`. Quote paths in the
 template (`'{2}'`) -- arguments are substituted verbatim.
+
+**A backend may answer a group in one call.** `check` asks each backend once for
+everything it can settle, when the backend offers a way: `:check-many` is a
+template given the batch as `{}`, and it prints, one per line, the arguments
+that are already satisfied (the batch's arguments are shell-quoted for you);
+`:list-complete t` says an existing `:list` is that same whole truth, so the one
+`:list` call answers the group. Only single-argument,
+positive statements are settled this way, and a batch command that fails is
+ignored -- every statement is then asked on its own, so a wrong command costs
+time, never a wrong answer. `sync` still asks one statement at a time, because it
+acts on each answer. With neither key, nothing changes. The shipped
+`apt`, `pacman` and `brew` have `:check-many`; `npm`, `pipx` and `flatpak` say
+their lists are complete.
 
 Every backend runs with `SHTAR_DIR` and `SHTAR_BACKEND_DIR` in its environment, so
 a backend script can find its own directory: `:run "sh \"$SHTAR_BACKEND_DIR/x.sh\""`.
@@ -145,8 +160,8 @@ The gain: no process per statement (it works with an empty `PATH`), a list that 
 already a list, failures that can explain themselves, and an exact `:timeout`.
 
 **A warning on stderr is not an item.** `:list` is read from stdout alone, and so
-is `:lock`: managers warn ("package is in a weird state"), and a warning merged
-into the item list is a name `--prune` would try to remove.
+are `:lock` and `:check-many`: managers warn ("package is in a weird state"), and
+a warning merged into the items is a name `--prune` would try to remove.
 
 **`:timeout` stops the work, not just the waiting.** A command runs in a shell, so
 the work is a tree -- `sudo apt-get install` is a grandchild, and it holds the
@@ -448,6 +463,7 @@ point `--lib-dir` at it.
 | `guard` | a sync that would remove more than `*guard-limit*` things (10), or anything in `*protected*`, stops first. `SHTAR_GUARD=off` lets one run through |
 | `history` | `shtar history`: what each kept record added and removed. `shtar rollback N`: make the machine hold what shtar had installed N changes ago; the next sync puts the file's view back |
 | `edit` | `shtar add apt ripgrep` appends `(apt "ripgrep")` and syncs; `shtar drop apt ripgrep` deletes that exact line and syncs, which removes it |
+| `native-paths` | `dir`, `file` and `symlink` with no process per statement: the same statements, the same answers, no shell. The price is real: `emit sh` can no longer spell those three |
 | `managers` | `(pkg "ripgrep")` declares a package with whichever of apt, dnf, pacman, zypper, apk or brew is on `PATH`; `:via` pins one line, `(pkg "nodejs" :dnf "node")` renames it under one manager, `*managers*` reorders the set |
 
 If a module needs something the vocabulary does not give, the vocabulary grows
@@ -497,7 +513,7 @@ does.
 | `src/cli/`        | the verb table, arguments, paths, exit codes, and the verbs that describe the tool to itself |
 | `doc/`            | `reference.org`, generated from the verb table by `make doc`  |
 | `backends/*.lisp`     | backends: apt pacman brew flatpak npm pipx cargo github gsettings symlink dir file service pipe |
-| `lib/*.lisp`          | modules: guard, history, edit                             |
+| `lib/*.lisp`          | modules: guard, history, edit, native-paths               |
 | `example/config.lisp` | a config that uses them                                 |
 
 * Build and test

@@ -1,0 +1,117 @@
+;;;; native-paths -- dir, file and symlink with no process per statement.
+;;;;
+;;;; The shipped backends for these three run one command each. Include this
+;;;; module to replace them with Lisp: the same statements, the same answers,
+;;;; no shell. It is opt-in because the price is real and visible: a Lisp
+;;;; backend has no shell form, so `emit sh' can no longer carry these three to
+;;;; a machine without shtar.
+;;;;
+;;;;   (include "native-paths")
+
+#-win32
+(progn
+
+(defun np-directory-p (arg)
+  "Is ARG an existing directory? `test -d', symlinks followed."
+  (let ((probe (probe-file (arg-string arg))))
+    (and probe (null (pathname-name probe)))))
+
+(defun np-directory-namestring (arg)
+  "ARG ending in /, so ensure-directories-exist makes ARG itself."
+  (let ((text (arg-string arg)))
+    (if (char= #\/ (char text (1- (length text))))
+        text
+        (concatenate 'string text "/"))))
+
+(defun np-make-directory (arg)
+  (handler-case (progn (ensure-directories-exist (np-directory-namestring arg)) t)
+    (error () nil)))
+
+(defun np-rmdir (arg)
+  "`rmdir': only an empty directory goes; anything else is a failure."
+  (handler-case (progn (sb-posix:rmdir (arg-string arg)) t)
+    (error () nil)))
+
+(defun np-same-bytes-p (left right)
+  "`cmp -s': byte for byte, and a missing file is simply not equal."
+  (handler-case
+      (with-open-file (a (arg-string left) :element-type '(unsigned-byte 8))
+        (with-open-file (b (arg-string right) :element-type '(unsigned-byte 8))
+          (loop for x = (read-byte a nil :eof)
+                for y = (read-byte b nil :eof)
+                always (eql x y)
+                while (not (eq x :eof)))))
+    (error () nil)))
+
+(defun np-ensure-directory (path)
+  "Make the directory PATH lives in; a bare name has none."
+  (let ((directory (directory-namestring path)))
+    (unless (string= directory "")
+      (ensure-directories-exist directory))))
+
+(defun np-write-bytes (from to)
+  (with-open-file (in from :element-type '(unsigned-byte 8))
+    (with-open-file (out to :direction :output :if-exists :supersede
+                            :element-type '(unsigned-byte 8))
+      (loop for byte = (read-byte in nil nil)
+            while byte do (write-byte byte out)))))
+
+(defun np-copy (source target)
+  "`install -m 0644': the directory, the bytes, the mode."
+  (handler-case
+      (let ((to (arg-string target)))
+        (np-ensure-directory to)
+        (np-write-bytes (arg-string source) to)
+        (sb-posix:chmod to #o644)
+        t)
+    (error () nil)))
+
+(defun np-remove (arg)
+  "`rm -f': gone, or never there, is success either way."
+  (ignore-errors (delete-file (arg-string arg)))
+  t)
+
+(defun np-link-target (arg)
+  "What ARG points at, or NIL when it is not a symlink."
+  (handler-case (sb-posix:readlink (arg-string arg))
+    (error () nil)))
+
+(defun np-link-to-p (source link)
+  (let ((target (np-link-target link)))
+    (and target (string= target (arg-string source)))))
+
+(defun np-link (source link)
+  "`ln -sfn': replace the link, never follow it."
+  (handler-case
+      (let ((to (arg-string link)))
+        (np-ensure-directory to)
+        (ignore-errors (delete-file to))
+        (sb-posix:symlink (arg-string source) to)
+        t)
+    (error () nil)))
+
+(defbackend dir
+  :lisp (lambda (action args)
+          (let ((path (cl:first args)))
+            (ecase action
+              (:check  (np-directory-p path))
+              (:apply  (np-make-directory path))
+              (:revert (np-rmdir path))))))
+
+(defbackend file
+  :lisp (lambda (action args)
+          (let ((source (cl:first args)) (target (cl:second args)))
+            (ecase action
+              (:check  (np-same-bytes-p source target))
+              (:apply  (np-copy source target))
+              (:revert (np-remove target))))))
+
+(defbackend symlink
+  :lisp (lambda (action args)
+          (let ((source (cl:first args)) (link (cl:second args)))
+            (ecase action
+              (:check  (np-link-to-p source link))
+              (:apply  (np-link source link))
+              (:revert (np-remove link))))))
+
+)

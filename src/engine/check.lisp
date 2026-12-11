@@ -7,7 +7,8 @@
             (check-orphans statements entries))))
 
 (defun check-group (group table)
-  (mapcar (lambda (pair) (check-one pair table)) (cdr group)))
+  (let ((*batch* (group-batch (find-backend (car group)) (cdr group))))
+    (mapcar (lambda (pair) (check-one pair table)) (cdr group))))
 
 (defun check-one (pair table)
   (let* ((statement (cdr pair))
@@ -27,7 +28,7 @@
       (make-result statement :skipped nil)))
 
 (defun check-probe (backend statement table)
-  (case (probe statement)
+  (case (or (batch-answer statement) (probe statement))
     (:satisfied (checked-satisfied backend statement table))
     (:missing (make-result statement :missing nil))
     (t (make-result statement :unknown nil))))

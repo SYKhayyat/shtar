@@ -19,7 +19,8 @@ compiled here, once; a symbol stays late-bound so redefining it still works."
 (defun check-contract (backend)
   "Reject a backend that says two contradictory things about itself."
   (check-one-shape backend)
-  (check-lock-answerable backend))
+  (check-lock-answerable backend)
+  (check-list-answerable backend))
 
 (defun check-one-shape (backend)
   (when (and (backend-lisp backend)
@@ -27,6 +28,13 @@ compiled here, once; a symbol stays late-bound so redefining it still works."
                  (backend-apply backend)))
     (fail 'backend-error
           "backend ~s has both :lisp and commands; a backend is one or the other"
+          (backend-name backend))))
+
+(defun check-list-answerable (backend)
+  "A list cannot be `complete' when there is no list."
+  (when (and (backend-list-complete backend) (not (backend-list backend)))
+    (fail 'backend-error
+          "backend ~s says :list-complete t, and has no :list to complete"
           (backend-name backend))))
 
 (defun check-lock-answerable (backend)

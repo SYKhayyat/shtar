@@ -13,14 +13,16 @@
 (in-package :shtar.backend)
 
 (defstruct (backend (:constructor make-backend
-                                  (&key name check apply revert list run
-                                        after parallel
+                                  (&key name check apply revert list check-many run
+                                        after parallel list-complete
                                         when retry on-failure lisp timeout lock)))
   (name "" :read-only t)
   check apply revert list      ; templates with {} {1}.. -- sugar
+  check-many                   ; one template for the whole group: what is satisfied
   run                          ; the command that receives the action word
   after                        ; backend names that must finish first
   parallel                     ; statements of this backend may run together
+  list-complete                ; is :list the whole truth, or only the top of it?
   ;; The four opinions the engine would otherwise hold on your behalf.
   when                         ; (function of the statement) -> should it run here?
   retry                        ; how many extra attempts an apply failure earns
@@ -32,7 +34,7 @@
 
 (defun backend-fields (backend)
   "The keys BACKEND sets, in the order a reader wants them: what it can do."
-  (loop for slot in '(check apply revert list run after parallel
-                      retry timeout when on-failure lisp lock)
+  (loop for slot in '(check apply revert list check-many run after parallel
+                      list-complete retry timeout when on-failure lisp lock)
         for value = (slot-value backend slot)
         when value collect (cons slot value)))

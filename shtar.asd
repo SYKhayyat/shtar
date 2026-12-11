@@ -67,7 +67,7 @@
       :serial t
       :components ((:file "package") (:file "result") (:file "groups")
                    (:file "phases") (:file "policy") (:file "locks")
-                   (:file "check") (:file "recorder") (:file "apply")
+                   (:file "batch") (:file "check") (:file "recorder") (:file "apply")
                    (:file "sync") (:file "orphans") (:file "prune")
                    (:file "plan") (:file "adopt")))
      (:module "report"

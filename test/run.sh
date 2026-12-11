@@ -310,6 +310,91 @@ expect_code "editing the source reconverges" 0
 expect_in "a changed copy is a change" "[chg ]"
 
 section
+### one call answers many -------------------------------------------------
+# check asks a backend once for the whole group when it offers :check-many, and
+# a failed batch answers nothing: every statement is then asked on its own.
+
+cat > "$cfg/backends/many.lisp" <<'LISP'
+(defbackend many
+  :check "false"
+  :check-many "echo x >> \"$HOME/many.log\"; cat \"$HOME/satisfied\" 2>/dev/null || true"
+  :apply "mkdir -p \"$HOME/many\"; : > \"$HOME/many/{1}\"")
+LISP
+cat > "$cfg/backends/many-broken.lisp" <<'LISP'
+(defbackend many-broken
+  :check "true"
+  :check-many "exit 1")
+LISP
+printf 'alpha\n' > "$home/satisfied"
+cat > "$cfg/config.lisp" <<'LISP'
+(many "alpha")
+(many "beta")
+LISP
+run check
+expect_code "a batch answer can still leave work" 1
+expect_in   "the name the batch reported is ok" "[ ok ] many    alpha"
+expect_in   "the name it did not is missing" "[ -- ] many    beta"
+expect_lines "the batch command ran once for the group" "$home/many.log" 1
+
+printf '(many-broken "gamma")\n' > "$cfg/config.lisp"
+run check
+expect_code "a failed batch answers nothing" 0
+expect_in   "and every statement is then asked on its own" "[ ok ] many-broken"
+
+section
+### a list that is the whole truth ------------------------------------------
+# :list-complete t lets one :list answer the group. An absent statement is never
+# answered that way: a list says what is there, not what may be.
+
+cat > "$cfg/backends/lct.lisp" <<'LISP'
+(defbackend lct
+  :check "true"
+  :list "echo y >> \"$HOME/lc.log\"; echo alpha; echo gamma"
+  :list-complete t)
+LISP
+cat > "$cfg/config.lisp" <<'LISP'
+(lct "alpha")
+(lct "beta")
+(absent (lct "alpha"))
+LISP
+run check
+expect_code "a complete list can find what is missing" 1
+expect_in   "a listed name is satisfied" "[ ok ] lct     alpha"
+expect_in   "an unlisted name is missing, whatever :check says" "[ -- ] lct     beta"
+expect_in   "an absent statement is still asked on its own" "[ -- ] lct     alpha"
+expect_lines "the list ran once" "$home/lc.log" 1
+
+section
+### native dir, file and symlink, when asked for ----------------------------
+# lib/native-paths.lisp replaces the three command backends with Lisp. It is
+# opt-in, and the point is that no shell runs at all.
+
+printf 'content\n' > "$tmp/source.txt"
+cat > "$cfg/config.lisp" <<LISP
+(include "native-paths")
+(dir "$home/native/data")
+(symlink "$tmp/source.txt" "$home/native/link")
+(file "$tmp/source.txt" "$home/native/copy")
+LISP
+interpreter=$(command -v sbcl)
+out=$(PATH=/nonexistent "$interpreter" --noinform --non-interactive --disable-debugger \
+          --load "$root/run.lisp" -- sync 2>&1)
+code=$?
+expect_code "native dir, file and symlink need no shell" 0
+if [ -d "$home/native/data" ] && [ -L "$home/native/link" ] && [ -f "$home/native/copy" ]; then
+    ok "and they did what they say"
+else
+    bad "a native backend did not act"; printf '%s\n' "$out" | head -5
+fi
+run check
+expect_code "native backends converge to nothing to do" 0
+expect_not_in "and the second check reports no change" "[chg ]"
+printf 'changed\n' > "$tmp/source.txt"
+run sync
+expect_code "editing the source reconverges" 0
+expect_in   "and the changed copy is a change" "[chg ]"
+
+section
 ### ordering mistakes and :parallel ---------------------------------------
 
 cat > "$cfg/backends/ring-a.lisp" <<'LISP'
@@ -1168,13 +1253,16 @@ printf '(mark "kept")\n(gate "long")\n' > "$cfg/config.lisp"
 
 ( "$SHTAR" sync >/dev/null 2>&1 ) &
 pid=$!
-# The gate's apply records that it started, which is only reachable after the
-# first statement was applied and recorded: a wait for a fact, not for a clock.
+record=$home/.local/state/shtar/record.sexp
+# Two facts, both waited for rather than guessed: the gate's apply proves the
+# run reached its second statement, and the record's existence proves the first
+# one was saved while the run was still going. The two backends are separate
+# threads, so neither fact implies the other.
 if wait_for "$home/gate-started"; then :; else bad "the second statement never started"; fi
+if wait_for "$record" 50; then :; else bad "the record was never written"; fi
 kill -9 "$pid" 2>/dev/null
 wait "$pid" 2>/dev/null
 : > "$home/gate-open"      # let the abandoned command exit
-record=$home/.local/state/shtar/record.sexp
 expect_file    "an interrupted sync kept a record" "$record"
 expect_file_in "and it holds what was already made true" "$record" 'kept'
 
