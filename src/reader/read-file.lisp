@@ -19,11 +19,12 @@ only *record* what was asked for, so evaluating a file never touches the machine
 
 (defun eval-file-text (text here)
   (with-input-from-string (in text)
-    (loop for position = (file-position in)
-          for site = (cons here (line-at text position))
-          for form = (read-form in site)
-          until (eq form :eof)
-          do (eval-form form (find-package :shtar-user) site))))
+    (let ((site-at (line-tracker text here)))
+      (loop for position = (file-position in)
+            for site = (funcall site-at position)
+            for form = (read-form in site)
+            until (eq form :eof)
+            do (eval-form form (find-package :shtar-user) site)))))
 
 (defun read-form (in site)
   (let ((*package* (find-package :shtar-user))
