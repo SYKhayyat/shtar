@@ -131,8 +131,9 @@ positive statements are settled this way, and a batch command that fails is
 ignored -- every statement is then asked on its own, so a wrong command costs
 time, never a wrong answer. `sync` still asks one statement at a time, because it
 acts on each answer. With neither key, nothing changes. The shipped
-`apt`, `pacman` and `brew` have `:check-many`; `npm`, `pipx` and `flatpak` say
-their lists are complete.
+`apt`, `pacman` and `brew` have `:check-many`, and hand the batch to `xargs` 200
+at a time so no group can outgrow the command line; `npm`, `pipx` and `flatpak`
+say their lists are complete.
 
 Every backend runs with `SHTAR_DIR` and `SHTAR_BACKEND_DIR` in its environment, so
 a backend script can find its own directory: `:run "sh \"$SHTAR_BACKEND_DIR/x.sh\""`.

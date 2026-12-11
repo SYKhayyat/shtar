@@ -342,6 +342,27 @@ expect_code "a failed batch answers nothing" 0
 expect_in   "and every statement is then asked on its own" "[ ok ] many-broken"
 
 section
+### the shipped batch command stays under the command line -----------------
+# apt/pacman/brew hand the group to xargs in chunks: one argument list big
+# enough to fail execve would fail the whole batch into per-statement checks.
+
+fakebin=$home/fakebin
+mkdir -p "$fakebin"
+cat > "$fakebin/dpkg-query" <<'SH'
+#!/bin/sh
+printf 'call\n' >> "$HOME/apt.log"
+exit 0
+SH
+chmod +x "$fakebin/dpkg-query"
+i=1
+while [ "$i" -le 250 ]; do printf '(apt "p%s")\n' "$i"; i=$((i + 1)); done > "$cfg/config.lisp"
+out=$(PATH="$fakebin:$PATH" "$SHTAR" check 2>&1)
+code=$?
+expect_code "250 statements still check in one throw" 1
+expect_in   "and every one is reported" "250 statements: 250 missing"
+expect_lines "the batch was split into two commands" "$home/apt.log" 2
+
+section
 ### a list that is the whole truth ------------------------------------------
 # :list-complete t lets one :list answer the group. An absent statement is never
 # answered that way: a list says what is there, not what may be.
