@@ -1,6 +1,108 @@
 #+TITLE: shtar
 #+SUBTITLE: the file says what shall be, the backends say how
 
+#+begin_quote
+shtar is a configuration tool whose config file is a Common Lisp program. You
+write the statements that shall be true, it probes each one and makes the missing
+ones true -- and it can compile the whole run into one shell script for machines
+that do not have shtar.
+#+end_quote
+
+* Install
+
+#+begin_src sh
+curl -fsSL https://raw.githubusercontent.com/SYKhayyat/shtar/main/install.sh | sh
+#+end_src
+
+The installer puts a saved image, its backends and its modules in `~/.local` (or
+`/usr/local` when that is writable), with no SBCL, no build step and no root.
+`SHTAR_PREFIX=/opt` and `SHTAR_VERSION=0.3.0` change where and which.
+
+Try it without installing anything:
+
+#+begin_src sh
+docker run --rm ghcr.io/sykhayyat/shtar          # the tour, about thirty seconds
+#+end_src
+
+Windows needs an `sh` on `PATH` (Git's or MSYS2's): every backend is a shell
+command.
+
+# [[ recording: `make demo`, thirty seconds, an asciinema link goes here ]]
+
+* What it looks like
+
+#+begin_src lisp
+;;;; demo/config.lisp -- every statement lands under ~/shtar-demo.
+(dolist (path '("~/shtar-demo/bin" "~/shtar-demo/notes"))
+  (dir path))
+
+;; A copy, compared by content, so editing the source and syncing puts it back.
+;; *here* is the directory the file was read from: this is a program.
+(defparameter *here* (make-pathname :defaults (pathname (config-path))
+                                    :name nil :type nil :version nil))
+(file (namestring (merge-pathnames "files/notes.rc" *here*))
+      "~/shtar-demo/notes/notes.rc")
+
+(symlink "~/shtar-demo/notes/notes.rc" "~/shtar-demo/notes.rc")
+
+(absent (dir "~/shtar-demo/obsolete"))     ; this shall NOT be here
+#+end_src
+
+From a clone of this repository (`make demo` runs the same tour in a throwaway
+`$HOME`):
+
+#+begin_src sh
+$ shtar check --dir demo
+[ -- ] dir      /home/shaul/shtar-demo/bin  (demo/config.lisp:11)
+[ -- ] dir      /home/shaul/shtar-demo/notes  (demo/config.lisp:11)
+[ -- ] file     /home/shaul/projects/shtar/demo/files/notes.rc /home/shaul/shtar-demo/notes/notes.rc  (demo/config.lisp:17)
+[ -- ] symlink  /home/shaul/shtar-demo/notes/notes.rc /home/shaul/shtar-demo/notes.rc  (demo/config.lisp:21)
+[ ok ] dir      /home/shaul/shtar-demo/obsolete  (demo/config.lisp:24)
+
+5 statements: 1 ok, 4 missing
+
+$ shtar sync --dir demo
+[chg ] dir      /home/shaul/shtar-demo/bin  (demo/config.lisp:11)
+       mkdir -p '/home/shaul/shtar-demo/bin'
+...
+5 statements: 2 ok, 3 changed
+
+$ shtar check --dir demo
+5 statements: 5 ok
+#+end_src
+
+Every line names the form that produced it, so a config of fifty statements is
+still a file you can find your way around in.
+
+* Why it is different
+
+- **The config is a program.** Not a YAML file with a loop feature: `dolist`,
+  `when`, `defun` and `defmacro` work because they are the language. Tests about
+  the machine (`when (probe-file "/etc/debian_version")`), values shared between
+  statements, a report nobody shipped -- all of it is six lines in your file.
+- **A backend is four shell words.** `check`, `apply`, `revert`, `list` -- one
+  command, or a Lisp function if you would rather not start a process. Anything
+  that can answer those four words is a backend, so the tool carries no knowledge
+  of apt, cargo, systemd or git and can still manage all of them.
+- **The run is a script you can carry.** `shtar emit sh` writes the same run as
+  one guarded shell script, for the machine where shtar is not installed: a
+  server, a container, a colleague's laptop, the first boot of a new system.
+- **Deleting a line removes the thing.** shtar keeps a record of what it installed,
+  so a deleted statement becomes a removal instead of a line nobody reads any more.
+  `(absent ...)` says the same thing in advance, and works on every backend.
+
+Where it does *not* win -- no rollbacks of the whole machine, no fleet, no
+secrets, no Nix-style store -- is written down honestly in
+[[doc/comparison.org][the comparison]] with chezmoi, home-manager, Ansible and NixOS.
+
+-----
+
+Everything below is the manual: the model, the config language, writing a
+backend, the record, policies, modules, and how to build and test this. A
+checkout runs itself with `./shtar VERB`; `make image` writes `./shtar-core`,
+and that is what `make install` copies. The image starts in about 30 ms, the
+sources in about a second, because they compile first.
+
 * Quickstart
 
 #+begin_src sh
@@ -11,12 +113,8 @@ shtar sync              # 0: made it so
 shtar commands          # everything you can call, and what your file defines
 shtar describe check    # what one of them means
 shtar doctor            # what this machine has, and what it lacks
+make demo               # the tour above, in a throwaway $HOME
 #+end_src
-
-From a checkout `./shtar VERB` runs the sources; `make image` writes
-`./shtar-core`, and that is what `make install` copies. The image starts in about
-30 ms; the sources take about a second, because they compile first. Use the image
-for anything you type by hand.
 
 * shtar is only architecture
 
@@ -521,7 +619,11 @@ does.
 
 #+begin_src sh
 ./shtar check --dir . --config example/config.lisp   # development, via sbcl
-make test                                            # unit, e2e, shape, generated doc, budget
+make test                                            # unit, e2e, fences, shape, doc, budget
+make fences                                          # every kind, over a computed population
+sh test/run.sh kinds-idempotent                      # one fence, alone
+sh test/run.sh list                                  # which fences there are
+make mutants                                         # break each fence on purpose, on a copy
 make shape                                           # no file over 100 lines, no function over 10
 make doc                                             # doc/reference.org, from the verb table
 make install                                         # image + backends under $PREFIX

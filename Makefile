@@ -3,11 +3,11 @@ SBFLAGS = --noinform --non-interactive --disable-debugger
 PREFIX ?= /usr/local
 SHAREDIR = $(DESTDIR)$(PREFIX)/share/shtar
 
-.PHONY: all test unit e2e shape contract doc doc-check budget image install clean
+.PHONY: all test unit e2e fences mutants shape contract doc doc-check budget image install demo clean
 
 all: test
 
-test: unit e2e shape contract doc-check budget
+test: unit e2e fences shape contract doc-check budget
 
 # The core stays small: a feature that does not fit is a module in lib/.
 budget:
@@ -22,6 +22,17 @@ unit:
 
 e2e:
 	sh test/run.sh
+
+# The same question of every kind the tool ships, and the compiled script as a
+# second client. `sh test/run.sh <fence>` runs one of them alone.
+fences:
+	sh test/fences.sh
+
+# One mutant per fence, each naming the red line it must produce. A fence nobody
+# has broken on purpose may be measuring nothing; this breaks them all on a copy
+# of the tree, so the real one is never edited.
+mutants:
+	sh test/mutants.sh
 
 # The parts of the project that promise each other something: version, verbs,
 # options, backends, modules, the example, and the manual naming all of it.
@@ -55,5 +66,12 @@ install: image
 	install -m 644 lib/*.lisp $(SHAREDIR)/lib/
 	@echo "installed $(PREFIX)/bin/shtar -- it reads backends from $(PREFIX)/share/shtar"
 
+# The tour, from a checkout. A throwaway HOME and state directory, so the demo
+# touches nothing of yours; demo/config.lisp only ever writes under $HOME.
+demo: image
+	@HOME=$$(mktemp -d) XDG_STATE_HOME=$$(mktemp -d) SHTAR_SHIPPED=$(CURDIR) \
+	  SHTAR_DEMO_DIR=$(CURDIR)/demo SHTAR=$(CURDIR)/shtar-core sh demo/run.sh
+
 clean:
 	rm -f shtar-core
+	rm -rf dist

@@ -1,0 +1,2 @@
+# notes.rc -- a file for the demo to copy, so change is visible: edit this line
+# and `shtar check --dir demo` says the copy has drifted.

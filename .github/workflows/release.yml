@@ -1,0 +1,116 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  unix:
+    name: ${{ matrix.os }}-${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            os: linux
+            arch: x86_64
+          - runner: macos-14
+            os: darwin
+            arch: arm64
+          - runner: macos-13
+            os: darwin
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: SBCL
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            brew install sbcl
+          else
+            sudo apt-get update && sudo apt-get install -y sbcl
+          fi
+      - run: make test
+      - run: make image
+      - run: sh scripts/package.sh ${{ matrix.os }} ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shtar-${{ matrix.os }}-${{ matrix.arch }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash          # Git's sh: shtar's templates are shell there too
+    steps:
+      - uses: actions/checkout@v4
+      - run: choco install sbcl -y --no-progress
+        shell: pwsh
+      - name: Build
+        run: |
+          export PATH="/c/Program Files/Steel Bank Common Lisp:$PATH"
+          sbcl --noinform --non-interactive --disable-debugger --load run-image.lisp
+          ./shtar-core --end-runtime-options --version
+      - name: Package
+        run: |
+          root=dist/shtar-windows-x86_64
+          mkdir -p "$root/bin" "$root/libexec" "$root/share/shtar/backends" "$root/share/shtar/lib"
+          printf '#!/bin/sh\nhere=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)\nexec "$here/../libexec/shtar-core.exe" --end-runtime-options "$@"\n' > "$root/bin/shtar"
+          chmod 755 "$root/bin/shtar"
+          cp shtar-core.exe "$root/libexec/shtar-core.exe"
+          cp backends/*.lisp backends/pipe.sh "$root/share/shtar/backends/"
+          cp lib/*.lisp "$root/share/shtar/lib/"
+          cp README.org CHANGELOG.md LICENSE "$root/"
+          powershell -Command "Compress-Archive -Path '$root' -DestinationPath 'dist/shtar-windows-x86_64.zip'"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shtar-windows-x86_64
+          path: dist/*.zip
+          if-no-files-found: error
+
+  publish:
+    needs: [unix, windows]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ghcr.io/sykhayyat/shtar
+          tags: |
+            type=raw,value=latest
+            type=ref,event=tag
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}

@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.0 — 2026-12-11
+
+The version you can install.
+
+**Added**
+
+- `install.sh`: a prebuilt image from the release, no SBCL and no build step.
+  Releases carry `bin/shtar`, `libexec/shtar-core` and `share/shtar` as a
+  tarball per platform, with checksums.
+- A container image on GHCR: `docker run --rm ghcr.io/sykhayyat/shtar` tours
+  `check`, `sync`, `check` and `emit sh` against `demo/config.lisp`, with nothing
+  installed. `make demo` runs the same tour from a checkout, in a throwaway
+  `$HOME`.
+- `LICENSE` (MIT), `doc/comparison.org` with chezmoi, home-manager, Ansible and
+  NixOS, and `doc/launch.org`.
+
+**Fixed**
+
+- A statement's reported `file:line` was the blank line or comment before the
+  form; sites now name the form itself.
+
 ## 0.2.0 — 2026-12-10
 
 The version that makes the tool explain itself.

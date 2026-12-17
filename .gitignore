@@ -1,3 +1,4 @@
 shtar-core
 *.fasl
 pipe/
+dist/

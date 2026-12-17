@@ -4,6 +4,14 @@
 set -u
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
+
+# A word instead of nothing runs one fence by name, and nothing else. The fences
+# (test/fences.sh) ask the same question of every kind the tool ships; the
+# sections below are the end-to-end cases.
+if [ $# -gt 0 ]; then
+    exec sh "$root/test/fences.sh" "$@"
+fi
+
 SHTAR=$root/shtar
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -518,6 +526,17 @@ expect_file_in "and survived a broken form" "$home/repl.out" "undefined"
 
 run check
 expect_in "a result line carries the file and line it came from" "config.lisp:1"
+
+cat > "$cfg/config.lisp" <<'LISP'
+(mark "one")
+
+;; a comment, and then a blank line
+
+(mark "two")
+LISP
+
+run check
+expect_in "a site skips the blanks and comments before the form" "config.lisp:5"
 
 section
 ### the command line itself -----------------------------------------------

@@ -92,12 +92,64 @@
       (check (format nil "the manual names ~a" (shtar.cli::verb-word verb))
              (search (shtar.cli::verb-word verb) readme)))))
 
+(defun largest-brace-key (text)
+  "The largest {N} in TEXT, or 0. {} and {*} and ${X} are not counted."
+  (let ((max 0) (i 0))
+    (loop
+      (let ((open (position #\{ text :start i)))
+        (when (null open) (return max))
+        (let ((close (position #\} text :start (1+ open))))
+          (when (null close) (return max))
+          (let ((key (subseq text (1+ open) close)))
+            (when (and (plusp (length key)) (every #'digit-char-p key))
+              (setf max (max max (parse-integer key)))))
+          (setf i (1+ close)))))))
+
+(defun backend-arity (backend)
+  "The most arguments any of BACKEND's templates asks for, and at least one."
+  (max 1
+       (reduce #'max
+               (loop for (key . value) in (shtar.backend:backend-fields backend)
+                     when (stringp value) collect (largest-brace-key value))
+               :initial-value 0)))
+
+(defun check-reader-takes-every-kind ()
+  "The reader accepts a statement for every backend the tree ships: one generated
+statement per kind, written to a file and read back -- not one hand-picked
+example standing in for fourteen."
+  (shtar.cli::load-backends (merge-pathnames "../backends/" (root)))
+  (let ((file (merge-pathnames "shtar-reader-form.lisp" "/tmp/")))
+    (dolist (name (shtar.backend:backend-names))
+      (let* ((backend (shtar.backend:find-backend name))
+             (args (loop for n from 1 to (backend-arity backend)
+                         collect (format nil "a~a" n)))
+             (form (format nil "(~a~{ ~s~})" name args)))
+        (with-open-file (out file :direction :output :if-exists :supersede
+                                  :if-does-not-exist :create)
+          (write-line form out))
+        (shtar.statement:clear-statements)
+        (let ((ok (handler-case (progn (shtar.reader:read-and-eval-file file) t)
+                    (condition (c)
+                      (format t ";;   ~a -> ~a~%" form c)
+                      nil)))
+              (recorded (shtar.statement:statements)))
+          (check (format nil "the reader takes a statement for the kind ~a" name) ok
+                 form)
+          (check (format nil "the reader records exactly one ~a statement with ~a argument~:p"
+                         name (length args))
+                 (and (= 1 (length recorded))
+                      (string= name (shtar.statement:stmt-backend (first recorded)))
+                      (= (length args) (length (shtar.statement:stmt-args (first recorded)))))
+                 (format nil "~s" recorded)))
+        (ignore-errors (delete-file file))))))
+
 (check-version)
 (check-verbs)
 (check-options)
 (check-backends)
 (check-lib)
 (check-example)
+(check-reader-takes-every-kind)
 (check-readme)
 
 (format t "~%~a passed, ~a failed~%" *pass* *fail*)

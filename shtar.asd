@@ -5,7 +5,7 @@
 ;;;; reader cannot run anything, and the runner cannot parse text.
 
 (asdf:defsystem "shtar"
-  :version "0.2.0"
+  :version "0.3.0"
   :description "Declarative machine state: the file says what shall be, the backends say how."
   :license "MIT"
   :serial t

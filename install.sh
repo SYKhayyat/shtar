@@ -1,0 +1,125 @@
+#!/bin/sh
+# shtar installer: one command, no toolchain, no root unless you want it.
+#
+#   curl -fsSL https://raw.githubusercontent.com/SYKhayyat/shtar/main/install.sh | sh
+#
+# Environment:
+#   SHTAR_PREFIX   where to install; default /usr/local when that is writable
+#                  (or when run as root), else ~/.local
+#   SHTAR_VERSION  a release tag such as 0.2.0; default: the latest release
+#   SHTAR_URL      install this tarball instead of downloading from GitHub
+#                  (a mirror, or a file:// path)
+#
+# The layout it installs is the one shtar expects at run time:
+#   $PREFIX/bin/shtar                 the wrapper
+#   $PREFIX/libexec/shtar-core        the image
+#   $PREFIX/share/shtar/{backends,lib}
+set -eu
+
+repo=SYKhayyat/shtar
+
+say() { printf 'shtar: %s\n' "$*"; }
+die() { printf 'shtar: %s\n' "$*" >&2; exit 1; }
+
+usage() {
+  cat <<'TEXT'
+usage: install.sh [--prefix DIR] [--version TAG]
+
+Installs a prebuilt shtar from the GitHub release. No SBCL, no build step.
+
+Environment:
+  SHTAR_PREFIX   where to install; default /usr/local when that is writable
+                 (or when run as root), else ~/.local
+  SHTAR_VERSION  a release tag such as 0.3.0; default: the latest release
+  SHTAR_URL      install this tarball instead of downloading from GitHub
+TEXT
+}
+
+prefix=${SHTAR_PREFIX:-}
+version=${SHTAR_VERSION:-}
+url=${SHTAR_URL:-}
+
+while [ $# -gt 0 ]; do
+  case $1 in
+    --prefix) prefix=$2; shift 2 ;;
+    --version) version=$2; shift 2 ;;
+    --help) usage; exit 0 ;;
+    *) die "unknown argument: $1" ;;
+  esac
+done
+
+os=$(uname -s)
+case $os in
+  Linux) os=linux ;;
+  Darwin) os=darwin ;;
+  *) die "no release for $os; build from source: make install" ;;
+esac
+
+arch=$(uname -m)
+case $arch in
+  x86_64|amd64) arch=x86_64 ;;
+  arm64|aarch64) arch=arm64 ;;
+  *) die "no release for $arch; build from source: make install" ;;
+esac
+
+if [ -z "$prefix" ]; then
+  if [ "$(id -u)" = 0 ] || [ -w /usr/local ]; then prefix=/usr/local; else prefix=$HOME/.local; fi
+fi
+
+asset=shtar-$os-$arch.tar.gz
+if [ -z "$url" ]; then
+  if [ -n "$version" ]; then
+    url=https://github.com/$repo/releases/download/v$version/$asset
+  else
+    url=https://github.com/$repo/releases/latest/download/$asset
+  fi
+fi
+
+fetch() {
+  if command -v curl >/dev/null 2>&1; then curl -fLsS -o "$2" "$1"
+  elif command -v wget >/dev/null 2>&1; then wget -qO "$2" "$1"
+  else die "need curl or wget to download $1"
+  fi
+}
+
+verify() {
+  sums=$1
+  file=$2
+  fetch "$(dirname "$url")/SHA256SUMS" "$sums" 2>/dev/null || return 0
+  [ -s "$sums" ] || return 0
+  want=$(awk -v f="$(basename "$file")" '$2 == f { print $1 }' "$sums")
+  [ -n "$want" ] || return 0
+  if command -v sha256sum >/dev/null 2>&1; then
+    got=$(sha256sum "$file" | awk '{print $1}')
+  elif command -v shasum >/dev/null 2>&1; then
+    got=$(shasum -a 256 "$file" | awk '{print $1}')
+  else
+    say "no sha256 tool here; skipping the checksum"
+    return 0
+  fi
+  [ "$got" = "$want" ] || die "checksum mismatch for $asset"
+  say "checksum ok"
+}
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT INT TERM
+
+say "downloading $url"
+fetch "$url" "$tmp/$asset"
+verify "$tmp/SHA256SUMS" "$tmp/$asset"
+
+mkdir -p "$tmp/unpack"
+tar -xzf "$tmp/$asset" -C "$tmp/unpack" --strip-components=1
+[ -x "$tmp/unpack/bin/shtar" ] || die "$asset does not look like a shtar release"
+
+install -d "$prefix/bin" "$prefix/libexec" "$prefix/share/shtar"
+install -m 755 "$tmp/unpack/bin/shtar" "$prefix/bin/shtar"
+install -m 755 "$tmp/unpack/libexec/shtar-core" "$prefix/libexec/shtar-core"
+rm -rf "$prefix/share/shtar/backends" "$prefix/share/shtar/lib"
+cp -R "$tmp/unpack/share/shtar/." "$prefix/share/shtar/"
+
+say "installed $("$prefix/bin/shtar" --version) in $prefix"
+case ":$PATH:" in
+  *":$prefix/bin:"*) ;;
+  *) say "add $prefix/bin to PATH:  export PATH=\"$prefix/bin:\$PATH\"" ;;
+esac

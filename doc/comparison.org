@@ -1,0 +1,119 @@
+#+TITLE: shtar compared with chezmoi, home-manager, Ansible and NixOS
+
+This page exists because the first question a stranger asks is "how is this
+different from what I already use?" -- and the answer is not "it is better". The
+honest answer is that shtar sits in a gap: a single machine, configured by a
+program, applied by commands you already have.
+
+If you are choosing a tool today, read the last section first.
+
+* The short version
+
+| tool         | what it declares          | written in      | removes what you stopped declaring | standalone script |
+|--------------+---------------------------+-----------------+------------------------------------+-------------------|
+| shtar        | statements about one host | Common Lisp     | yes, what it installed             | yes, `emit sh`    |
+| chezmoi      | files in your home        | Go templates    | only files it manages              | no                |
+| home-manager | a user's whole environment| Nix             | yes, and the store keeps every generation | no        |
+| Ansible      | many hosts, over SSH      | YAML + Python   | only with explicit tasks           | no                |
+| NixOS        | the whole machine         | Nix             | yes, atomically, with rollback     | no                |
+
+* chezmoi
+
+chezmoi manages dotfiles: a git repository of files in your home, with Go
+templates over per-machine data, secrets from password managers, `chezmoi diff`,
+`apply` and `update`. One static binary, every platform, and it is very good at
+the one thing it does.
+
+shtar is not trying to be a better chezmoi. Where they overlap -- a file that
+shall exist, a link that shall point somewhere -- shtar's `file` and `symlink`
+backends do the same job with `cmp` and `readlink`, and no templating. chezmoi is
+ahead on templating, secrets, and the size of its community.
+
+Where they differ is scope: chezmoi has no concept of a package being installed
+or a service running. In shtar those are statements like any other, because a
+backend is just a command that can say whether a thing is already true. And a
+chezmoi config cannot be compiled into a script for a machine without chezmoi;
+a shtar config can.
+
+**Choose chezmoi** if your problem is dotfiles and you like templates. **Choose
+shtar** if your problem is "this machine, all of it" and you want one list that
+covers packages, files, links and services.
+
+* home-manager
+
+home-manager is the closest in ambition: a declarative description of a user's
+environment -- packages, dotfiles, systemd user units, shell settings -- built on
+Nix, activated atomically, with a generation you can roll back to. On NixOS it
+extends to the system.
+
+The trade is the one Nix always asks: the configuration language is Nix, the
+packages come from nixpkgs, and everything you declare has to exist there. That
+is a strength for reproducibility and a wall for everything else. shtar's
+backends run whatever this machine already has: apt, pacman, brew, cargo, a shell
+script you wrote this morning.
+
+home-manager rolls back; shtar does not, in the tool. The `history` module keeps
+the record's generations and can put the machine back the way shtar had it N
+changes ago, which is a weaker, honest version of the same idea.
+
+**Choose home-manager** on NixOS or if you already live in Nix. **Choose shtar**
+on an ordinary distribution where "declarative" should not mean "reinstall the
+world".
+
+* Ansible
+
+Ansible configures fleets: YAML playbooks, modules that are idempotent by
+contract, inventory, roles, an SSH connection. For ten servers it is the right
+answer, and shtar is not in that conversation -- shtar manages the machine it
+runs on, one config at a time, with no remote transport and no inventory.
+
+The difference in daily use is the file. Ansible's version of "is it already
+true?" lives in each module; shtar's lives in the backend you are looking at,
+which is a command you can run by hand. Ansible's output is a run; shtar's can
+also be a shell script.
+
+**Choose Ansible** for many machines, or when someone else's playbook has to
+read it. **Choose shtar** for the machine you are sitting at.
+
+* NixOS
+
+NixOS is the strongest version of the idea: the whole system declarative,
+reproducible, atomic, with rollback as a first-class verb. If you are on NixOS,
+use NixOS; shtar has nothing to add to the system side, and its packages are not
+in the store.
+
+shtar is for the machines NixOS is not on: a Debian laptop, a Fedora desktop, a
+macOS workstation with brew, a server you ssh into once a month.
+
+* Where shtar is weaker
+
+Written down because a comparison you cannot lose is not a comparison:
+
+- **No atomic activation, no rollback of the machine.** A sync changes things one
+  statement at a time. `history` can reapply an earlier record, but that is not a
+  generation switch.
+- **No fleet.** One config, one host, no SSH, no inventory.
+- **No secrets.** A config is a program and a program is text; do not put a
+  password in it. Use the secret manager you already have, from a backend.
+- **No dependency graph between statements.** Order comes from `:after` between
+  backends and from file order within one.
+- **No templating engine.** It is Lisp: `format`, `merge-pathnames`, or a
+  function of your own.
+- **A small community.** chezmoi, Ansible and Nix have answers on the internet
+  for problems you have not hit yet. shtar has a manual, `shtar describe`,
+  `shtar doctor`, and an issue tracker.
+- **Shell on Windows.** The tool builds and runs there, but every backend is a
+  shell command, so you need Git's or MSYS2's `sh`.
+- **Lisp, if you want the interesting half.** Reading a config is easy; writing
+  the loop or the four-line function that is not in the tool asks you to know
+  Common Lisp. The manual is written for someone who does not.
+
+* Choosing, in one line each
+
+- **chezmoi** -- dotfiles, cross-platform, templates, a big community.
+- **home-manager** -- Nix, atomic, per-user, rolls back.
+- **Ansible** -- many machines, YAML, someone else's playbook.
+- **NixOS** -- the whole system, reproducible, rollback.
+- **shtar** -- this machine, a program instead of a format, packages and files
+  and services in one list, and a shell script you can hand to a machine that has
+  none of it.

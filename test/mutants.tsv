@@ -1,0 +1,27 @@
+table|backends/dir.lisp|(defbackend dir|(defbackend dirx|the table and the tree name the same kinds
+kinds-probe|src/run/probe.lisp|(if (eq done (not (stmt-inverted statement))) :satisfied :missing))|(if done :satisfied :satisfied))|: check on a clean machine exits 1
+kinds-apply|src/run/command.lisp|(:apply (backend-apply backend))|(:apply nil)|: the check that follows exits 0
+kinds-idempotent|src/run/probe.lisp|(if (eq done (not (stmt-inverted statement))) :satisfied :missing))|(if done :missing :missing))|: and changes nothing
+kinds-script|src/render/guarded.lisp|(command-for backend action args))))|(command-for backend :check args))))|: the script leaves the machine where shtar left it
+kinds-failure|src/run/enact.lisp|(if done|(if (or done t)|: a failing apply exits 1
+kinds-removal|src/engine/recorder.lisp|((eq state :changed) :changed)|((eq state :changed) :keep)|: and removes what it installed
+prune|src/engine/prune.lisp|unless (member item declared :test #'string=)|unless nil|: and keeps what the file names
+drift|src/engine/locks.lisp|(when (and was now (string/= was now))|(when nil|: and the run calls it drift
+chunking|backends/apt.lisp|xargs -n 200 dpkg-query|xargs -n 20 dpkg-query|apt: the template's chunk size is the one this fence documents
+chunking|backends/apt.lisp|printf '%s ' {} |printf '%s ' {1}|apt: every item reached a call, and no other item did
+keys|README.org|:list-complete` |:list-completed` |:list-complete: the tool takes it and the manual names it
+hooks|src/engine/apply.lisp|(run-hooks :statement-ok statement)|(progn statement)|:statement-ok: fires on a shipped kind
+arity|src/text/expand.lisp|(let ((number (parse-integer key)))|(let ((number 1))|file: argument 2 is used
+policies|src/engine/apply.lisp|(let ((attempts (1+ (or (backend-retry backend) 0)))|(let ((attempts 1)|:retry: :retry 3 means four attempts
+record|src/record/entries.lisp|(write-sections (with-section (read-sections) *record-key* entries))|(write-sections (list (list :config *record-key* :entries entries)))|the record holds one section per config
+install|install.sh|cp -R "$tmp/unpack/share/shtar/." "$prefix/share/shtar/"|: no share/ copied|and the installed tool finds all
+lisp|src/run/perform.lisp|(values (and done t) detail)|(values t detail)|:lisp: a clean machine reports it missing
+policies|src/backend/layers.lisp|(backend-after (find-backend name))|nil|:after (yes): the log says who began first
+policies|src/engine/phases.lisp|(if (backend-parallel (find-backend name))|(if nil|:parallel: both statements start before either ends
+install|install.sh|die "checksum mismatch for $asset"|true "a wrong checksum is fine"|and refuses a tarball that does not match
+untouched|src/engine/sync.lisp|    (when prune|    (when t|: the planted resource is exactly where it was
+configs|src/render/builtins.lisp|(if (stmt-inverted statement) "(absent (" "(")|(if nil "(absent (" "(")|: and they read back in, already satisfied
+demo|src/cli/paths.lisp|(let ((root (shipped-root)))|(let ((root nil))|the shipped tour runs end to end
+grammar|lib/managers.lisp|(unless (and symbol (fboundp symbol))|(when nil|: (pkg ...) has no dnf backend, and says so
+errors|src/reader/form.lisp|(fail 'config-error "~a~%    ~a~@[~%    ~a~]"|(fail 'config-error "~a~%    ~a"|is reported, and the message names it
+verbs|src/cli/verbs.lisp|(make-verb :name :doctor :function 'run-doctor|(make-verb :name :doctorx :function 'run-doctor|the manual's 'doctor' is a verb the tool has

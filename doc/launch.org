@@ -1,0 +1,256 @@
+#+TITLE: Shipping shtar: the half that is not code
+
+Everything here is text you paste, in the order that works. It assumes the code
+is done and the tests pass. Nothing here is social: no threads, no progress
+posts, no followers. One release, one morning of posting, a few listings that
+keep working while you sleep.
+
+* The sentence
+
+Use this one, everywhere, until it is boring:
+
+#+begin_quote
+shtar is a configuration tool whose config file is a Common Lisp program: it
+probes the statements that shall be true, makes the missing ones true, and can
+compile the run into one shell script for machines that do not have shtar.
+#+end_quote
+
+The second half is the wedge. Anything else -- "declarative", "idempotent",
+"dotfiles" -- is a word people have read a hundred times.
+
+* 1. GitHub settings, five minutes, once
+
+Repository -> About (the gear):
+
+- **Description**:
+  /Declarative machine state in Common Lisp -- the file says what shall be, the
+  backends say how, and the run can leave as a shell script./
+- **Website**: leave empty, or the README. An empty box is better than a dead
+  link.
+- **Topics** (type each, press enter):
+  `common-lisp` `dotfiles` `configuration-management` `declarative` `provisioning`
+  `infrastructure-as-code` `linux` `macos` `cli` `shell-script`
+
+Then, after the first release:
+
+- Packages -> the `shtar` container package -> Package settings -> **Change
+  visibility to Public**. GHCR packages are private by default, and a private
+  image makes `docker run ghcr.io/sykhayyat/shtar` fail for every stranger.
+- Releases -> edit -> make sure the release is not marked as a pre-release
+  (pre-releases are hidden from `/releases/latest`, and `install.sh` uses
+  `latest`).
+
+* 2. Cut the release, ten minutes
+
+The changelog and the version already say 0.3.0. Commit, tag, push:
+
+#+begin_src sh
+git add -A
+git commit -m "0.3.0: install without a toolchain, and a container that tours itself"
+git tag -a v0.3.0 -m "shtar 0.3.0"
+git push origin main --follow-tags
+#+end_src
+
+The tag starts `.github/workflows/release.yml`. It builds three Unix tarballs
+(Linux x86_64, macOS arm64, macOS x86_64), a Windows zip, checksums, and the
+container image. When it is green, the release page has:
+
+#+begin_src sh
+shtar-linux-x86_64.tar.gz
+shtar-darwin-arm64.tar.gz
+shtar-darwin-x86_64.tar.gz
+shtar-windows-x86_64.zip
+SHA256SUMS
+#+end_src
+
+Then test the two things a stranger will do, on a machine that is not this one:
+
+#+begin_src sh
+curl -fsSL https://raw.githubusercontent.com/SYKhayyat/shtar/main/install.sh | sh
+shtar --version
+shtar doctor
+
+docker run --rm ghcr.io/sykhayyat/shtar          # the tour
+#+end_src
+
+If either fails, fix that before you post. The launch is worth nothing if the
+one command does not work.
+
+* 3. The one morning
+
+Three posts, the same text with small edits, one morning, Tuesday to Thursday,
+9:00-11:00 US Eastern. Then answer comments for a day, and never again in that
+thread.
+
+** Show HN
+
+Title (80 characters is the limit, this is 75):
+
+#+begin_src text
+Show HN: shtar – declarative machine config in Common Lisp that emits a script
+#+end_src
+
+Body (HN asks for a first comment; shtar needs one because the interesting part
+is the architecture, not the feature list):
+
+#+begin_src text
+shtar manages one machine: you write the statements that shall be true, it probes
+each one, and makes the missing ones true.
+
+The unusual parts:
+
+- The config is Common Lisp, evaluated by the running program. `dolist`,
+  `when`, `defun` and `defmacro` work because they are the language, so a loop
+  over package names is a loop, and the machine-specific test is an `if` rather
+  than a templating language.
+
+- A backend is four shell words: `check`, `apply`, `revert`, `list`. Anything
+  that can answer those is a backend -- apt, cargo, systemd, git, a script you
+  wrote. The tool itself knows nothing about packages, which is why it can
+  manage all of them.
+
+- `shtar emit sh` compiles the whole run into one guarded shell script, for the
+  machine that does not have shtar: a server, a container, the first boot of a
+  new system. That is the part I have not seen elsewhere.
+
+- It keeps a record of what it installed, so deleting a line removes the thing
+  instead of leaving it behind forever. `(absent (apt "telnet"))` says it in
+  advance.
+
+It is about 3,400 lines of SBCL, MIT, and there is an honest comparison with
+chezmoi, home-manager, Ansible and NixOS in the repo (doc/comparison.org) --
+including where shtar loses.
+
+Quick try, no install: docker run --rm ghcr.io/sykhayyat/shtar
+#+end_src
+
+** r/linux
+
+Title:
+
+#+begin_src text
+shtar: declarative machine config in Common Lisp, and the run can leave as a shell script
+#+end_src
+
+Body: three paragraphs and the two commands. Reddit reads differently from HN --
+less architecture, more "what it looks like on my machine".
+
+#+begin_src text
+I have been writing a configuration tool for one machine, where the config file
+is a Common Lisp program instead of a format.
+
+    (dolist (tool '("ripgrep" "jq")) (apt tool))
+    (symlink "~/dotfiles/bashrc" "~/.bashrc")
+    (absent (apt "telnet"))
+
+`shtar check` probes every statement and changes nothing. `shtar sync` makes the
+missing ones true. A backend is a command with four words -- check, apply,
+revert, list -- so the tool ships no knowledge of apt or systemd, and writing a
+backend for something new is one file.
+
+The part I like: `shtar emit sh` writes the same run as a plain shell script, so
+a config written on my laptop can be applied on a server that does not have
+shtar.
+
+No install to try it: docker run --rm ghcr.io/sykhayyat/shtar
+Or: curl -fsSL https://raw.githubusercontent.com/SYKhayyat/shtar/main/install.sh | sh
+
+MIT, SBCL, and the README has the comparison with chezmoi / home-manager /
+Ansible / NixOS, including where this one is worse.
+#+end_src
+
+** r/Common_Lisp
+
+Title:
+
+#+begin_src text
+shtar: a declarative config tool whose config file is evaluated Common Lisp
+#+end_src
+
+Body: for this audience lead with the architecture and the numbers.
+
+#+begin_src text
+shtar is a small tool for declarative machine state, built the Emacs way: the
+editor is the architecture, the useful part is what you write on top of it in
+the same language.
+
+The core owns one loop -- statement, probe, change, record -- and knows nothing
+about apt, cargo, systemd or output formats. A backend is one file with four
+words (`check`, `apply`, `revert`, `list`), or a `:lisp` function when you do
+not want a process per statement. The config file is read and evaluated in a
+package holding one function per backend, so `dolist`, `when` and your own
+`defun`s are the configuration language.
+
+Two things that might interest this crowd specifically: `shtar emit sh`
+compiles the run into a guarded shell script (the renderer is a registry, so a
+config can add `defrenderer json` in four lines), and every result line carries
+the `file:line` of the form that produced it, because the reader tracks source
+positions.
+
+The core is under 3,400 lines and `make shape` fails the build if a file passes
+100 lines or a function passes 10. MIT.
+
+docker run --rm ghcr.io/sykhayyat/shtar, or the README.
+#+end_src
+
+** Lobsters
+
+Title: /shtar: declarative machine state in Common Lisp/
+Tags: `linux` `lisp` `devops`
+Body: the Show HN body, shortened to the first three bullets.
+
+* 4. Listings, an hour, keep working
+
+Each is a pull request against a list people actually read. Open them the same
+week, not the same hour.
+
+- **awesome-cl** (https://github.com/CodyReichert/awesome-cl) -- add shtar under
+  *Other* or *Tools*, one line, matching the file's format.
+- **awesome-dotfiles** (https://github.com/webpro/awesome-dotfiles) -- the
+  "Tools" section next to chezmoi and dotbot.
+- **awesome-configuration-management**
+  (https://github.com/kahun/awesome-configuration-management) -- the list where
+  Ansible and Puppet sit; shtar belongs beside them for one machine.
+- **Homebrew** (later, if people ask): a formula that downloads the darwin
+  tarball. Do not do this before the release works.
+
+The line to use:
+
+#+begin_src text
+- [shtar](https://github.com/SYKhayyat/shtar) - Declarative machine state in Common Lisp; backends are commands with four words, and the run can be emitted as one shell script.
+#+end_src
+
+* 5. The comment you will get, answered once
+
+/Why not chezmoi / home-manager / Ansible?/
+
+#+begin_src text
+All three are better than shtar at something. chezmoi is better with dotfiles
+and templates, home-manager and NixOS are better at reproducibility and rollback,
+Ansible is better at many machines. shtar's bet is different: one machine, a
+program instead of a format, packages and files and services in one list, and a
+run that can leave as a shell script for a machine that has none of it.
+
+The comparison in the repo says where that bet loses, on purpose.
+#+end_src
+
+/Why Lisp?/
+
+#+begin_src text
+Because the config is evaluated, everything the language has is available
+without adding a feature: loops, conditions, functions, values shared between
+statements. The alternative is a format plus the features people ask for one at
+a time. It is also why the tool can stay small -- the useful part is the file.
+#+end_src
+
+* 6. What is left, and it is not code
+
+- [ ] Record thirty seconds: `make demo` in a terminal at a readable size, then
+      `asciinema rec` (or `terminalizer`). Put the link in the README where the
+      comment says it goes.
+- [ ] Screenshot `shtar check` / `shtar sync` for the social preview, 1280x640.
+- [ ] Tag, push, and watch the release job.
+- [ ] Make the GHCR package public.
+- [ ] Post the three threads on one morning; answer for a day.
+- [ ] Open the three awesome-list pull requests.
+- [ ] Stop. The next post is when a real feature lands, not before.

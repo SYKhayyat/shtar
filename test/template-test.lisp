@@ -72,5 +72,79 @@
 c
 "))
 
+;;; ---- The population, not examples: every template the backends ship ---------
+;;;
+;;; The checks above are the author's imagination. These read the tree: each
+;;; template in backends/*.lisp is expanded with exactly the arguments its own
+;;; placeholders ask for, and with one fewer on purpose. A template that names
+;;; {3} while its siblings name {1} -- a copy-paste in a backend -- is red here,
+;;; before anyone runs a config against it.
+
+;;; Captured while loading: *load-truename* is only meaningful during the load,
+;;; so a function that reads it later would look in the wrong directory.
+(defparameter *here*
+  (make-pathname :defaults *load-truename* :name nil :type nil :version nil))
+
+(defun backend-template-files ()
+  (sort (directory (merge-pathnames "../backends/*.lisp" *here*))
+        #'string< :key #'namestring))
+
+(defun brace-numbers (text)
+  "Every {N} in TEXT, as numbers. {} and {*} and ${X} are not counted."
+  (let ((keys '()) (i 0))
+    (loop
+      (let ((open (position #\{ text :start i)))
+        (when (null open) (return (nreverse keys)))
+        (let ((close (position #\} text :start (1+ open))))
+          (when (null close) (return (nreverse keys)))
+          (let ((key (subseq text (1+ open) close)))
+            (when (and (plusp (length key)) (every #'digit-char-p key))
+              (push (parse-integer key) keys)))
+          (setf i (1+ close)))))))
+
+(defun templates-in (file)
+  "The template strings in one backend file, as (KEY . TEXT)."
+  (let ((out '()))
+    (with-open-file (in file :external-format :utf-8)
+      (loop for line = (read-line in nil nil)
+            while line
+            do (let ((trimmed (string-left-trim '(#\Space #\Tab) line)))
+                 (unless (or (zerop (length trimmed)) (char= (char trimmed 0) #\;))
+                   (let ((open (position #\" line)))
+                     (when open
+                       (let ((key (string-trim " ()" (subseq line 0 open)))
+                             (close (position #\" line :from-end t)))
+                         (when (and (plusp (length key))
+                                    (char= (char key 0) #\:)
+                                    close (> close open))
+                           (push (cons (subseq key 1) (subseq line (1+ open) close))
+                                 out)))))))))
+    (nreverse out)))
+
+(let ((templates '()))
+  (dolist (file (backend-template-files))
+    (dolist (pair (templates-in file))
+      (push (list (pathname-name file) (car pair) (cdr pair)) templates)))
+  (setf templates (nreverse templates))
+  (incf *checks*)
+  (if (plusp (length templates))
+      (format t "ok   the backends ship ~a template~:p to check~%" (length templates))
+      (progn (incf *failures*) (format t "FAIL no templates found under backends/~%")))
+  (dolist (entry templates)
+    (destructuring-bind (backend key template) entry
+      (let* ((arity (reduce #'max (brace-numbers template) :initial-value 0))
+             (args (loop for n from 1 to arity collect (format nil "a~a" n)))
+             (expanded (handler-case (expand template args)
+                         (condition (c) (format nil "<error: ~a>" c)))))
+        (is (format nil "~a :~a expands with its own ~a argument~:p and no placeholder left"
+                    backend key arity)
+            t
+            (and (not (char= (char expanded 0) #\<))
+                 (null (brace-numbers expanded))))
+        (when (>= arity 2)
+          (is-error (format nil "~a :~a refuses ~a argument~:p, naming the placeholder"
+                            backend key (1- arity))
+                    (lambda () (expand template (butlast args)))))))))
+
 (format t "~%~a checks, ~a failure~:p~%" *checks* *failures*)
 (sb-ext:exit :code (if (zerop *failures*) 0 1))
