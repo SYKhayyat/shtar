@@ -1,0 +1,218 @@
+#+TITLE: shtar -- the plan, ordered
+#+SUBTITLE: thirteen open issues, clustered, technical debt first
+
+#+begin_quote
+The rule for this list: technical debt is fixed before behaviour, and behaviour
+before new surface. Every item ends with a fence that stays red if the defect
+returns -- a `gap` row promoted to a hard assertion, not deleted.
+#+end_quote
+
+* Where the tree is
+
+- 13 open issues (#1--#13), all filed by the hardening pass recorded in
+  =FENCES-REPORT.md=.
+- The suite already watches 10 of them as =gap= rows printed by a fence; #2, #4
+  and #7 have no fence yet and need one written with the fix.
+- Uncommitted work in the tree is the 0.3.0 release/launch pass and the fence
+  machinery itself (untracked =test/fences.sh=, =test/mutants.sh=, =test/stub.sh=).
+  It also adds arity scaffolding to =test/template-test.lisp= and
+  =test/contract-test.lisp= -- the reading half of #5, with no product change yet.
+  Commit that baseline before starting item 1, so each issue is one reviewable
+  commit.
+- Budget: =src/= is at 3280 of 3400 lines, the shape rule is 100 lines per file
+  and 10 per definition. Every fix below has to fit that, or replace code rather
+  than add it. A backend is data in =backends/= and does not count against =src/=.
+
+* The clusters, in order
+
+| order | cluster | issues | why here |
+|-------+----------------------------------------+---------------+------------------------------------------------------------|
+| 1 | Config answer boundary (technical debt) | #1 #12 | one root: config-load noise shares stdout with the answer |
+| 2 | Backend execution boundary (debt) | #11 | a mistake inside a :lisp backend is a backtrace, not an answer |
+| 3 | Backend contract validation (debt) | #13 #5 | two keys/shapes accepted without checking, one silently ignored |
+| 4 | Record lifecycle (debt) | #4 | persistent state grows for ever with no way to inspect or drop it |
+| 5 | Prune semantics (correctness) | #8 #7 | same function; both are "prune does less than the manual says" |
+| 6 | Emitted script carries :run (correctness) | #9 | the second client cannot run one kind of backend |
+| 7 | CLI error precedence (correctness) | #2 | a typo in a word is answered with a path the user never named |
+| 8 | Missing backend coverage (capability) | #3 | the managers module advertises three managers that do not ship |
+| 9 | Manual and example drift (docs) | #6 #10 | two written promises the tool contradicts |
+
+* 1. Config answer boundary (technical debt) -- #12, #1
+
+**The shared root.** A config is evaluated with =eval= (=src/reader/form.lisp:52=),
+SBCL prints compile warnings to the stream it has, and that stream is the same
+stdout =shtar emit sh= writes to. #12 is the visible damage (a script whose first
+line is =; in: DEFBACKEND=), #1 is the same noise in front of an ordinary error
+answer, plus =eval= compiling a form that names no backend before shtar can say so.
+
+**Fix.** One boundary, two effects:
+- While a config form is evaluated, muffle the compiler's undefined-function /
+  style warnings and bind =*compile-print*= / =*compile-verbose*= to =nil= (the
+  cheapest of the three options in #1).
+- Any diagnostic printed while loading remains on stderr; stdout carries only the
+  answer or the rendered script. Check what =run.lisp= already does at startup --
+  it wraps =asdf:load-system= this way, and the runtime path (=run-image.lisp=)
+  must do the same for the config load.
+
+**Decisions.** Muffle at the eval boundary rather than pre-reading the head of
+the form (#1 option 2): pre-reading duplicates the package/vocabulary rules, and
+#12 needs stdout purity even for warnings shtar itself never plans (a config's
+own =defun= warning).
+
+**Done when.** Fence =errors= gap row #1 and fence =lisp= gap row #12 become hard
+assertions; add an emitted-script case where a deliberately warning config still
+yields a file whose line 1 is =#!/bin/sh= and whose =sh -n= exits 0. Mutate the
+muffling and the stdout binding; both mutants die.
+
+* 2. Backend execution boundary (technical debt) -- #11
+
+=perform-lisp= (=src/run/perform.lisp:12=) catches =sb-ext:timeout= only. A
+condition raised inside a user lambda reaches the top level as an unhandled
+condition with a backtrace -- the tool showing its machinery to someone who wrote
+a three-line lambda.
+
+**Fix.** Catch conditions around =call-lisp= in =perform-lisp= and return
+=(values nil detail)= the shape a non-zero exit already uses, with the condition's
+message and the statement's site added by =enact=. Decide the exit code: a
+statement failure (1), matching a command backend that fails, is the consistent
+choice; a =config-error= lives at registration, not at run time.
+
+**Done when.** Fence =lisp= gap row #11 becomes a hard assertion: a signalling
+:lisp backend fails with the statement's =file:line=, no =Backtrace= and no
+=Unhandled=, exit 1, and the record claims nothing. Mutant: remove the handler.
+
+* 3. Backend contract validation (technical debt) -- #13, #5
+
+**#13 first (smaller, same place).** =src/backend/contract.lisp= checks
+=:lock= and =:list-complete= shapes but not the two list keys. Add a check at
+registration: =:after= must be a list of names, and each name must be a backend
+the tool knows. Today a bare name reaches =member='s sequence argument
+(=src/backend/layers.lisp:30=) and exits 4 with a backtrace; an unknown name is
+dropped silently and changes the order. Both halves are the same check.
+- Done when fence =policies= gap row #13 is hard, and a second assertion covers
+  the unknown-name typo (the unwatched case named in =FENCES-REPORT.md= §5).
+- Mutant: accept a non-list or drop unknown-name filtering.
+
+**#5 after (wider, per-kind).** =expand= (=src/text/expand.lisp=) reads only the
+placeholders a template has; an argument no placeholder uses is ignored -- and
+the report, record and statement sentence then claim it was declared.
+- Scope rule from the issue: only a template-only backend (no =:run=, no =:lisp=)
+  has a knowable arity -- the highest ={n}= across =:check= / =:apply= /
+  =:revert= / =:list=, minimum 1; an argument past it is a =config-error= naming
+  the extra argument and the site. For =:run= / =:lisp= keep it a warning at
+  most; do not refuse valid configs.
+- The working tree already carries the test scaffolding that reads arity from
+  =backends/*.lisp= and asserts the reader records exactly the right argument
+  count per kind (=test/contract-test.lisp=, =test/template-test.lisp=); build on
+  that, do not duplicate it.
+- Done when the 14 =arity= gap rows are hard assertions and a mutant that ignores
+  a surplus argument dies.
+
+* 4. Record lifecycle (technical debt) -- #4
+
+The record is one section per config path; a deleted config leaves its section for
+ever (32 of 78 dead sections on the dev machine). Sections are the only memory of
+what shtar installed, so the fix is *see and drop*, never silent cleanup:
+- =shtar doctor= reports how many sections name a config that is not there.
+- A verb drops one dead section or all of them: =shtar forget --config PATH= /
+  =shtar forget --gone=. This adds a verb, so it touches =src/cli/verbs.lisp=,
+  the README verb block (done together with #6), =doc/reference.org= (=make doc=),
+  completion, and the contract test count.
+- Done when a fence plants a dead section, asserts =doctor= counts it, =forget=
+  removes exactly it (and leaves live sections byte-identical), and a second sync
+  does not recreate it. Mutant: drop the config-exists filter.
+
+* 5. Prune semantics (correctness) -- #8, #7
+
+Both defects live in =src/engine/prune.lisp= and both are the same sentence in the
+manual ("remove everything a =:list= backend has and the file does not name")
+being untrue. Decide the two behaviours in one change:
+- **#8:** candidates are found by walking the file's statements, so a backend the
+  file never mentions is never listed. Intended fix: iterate every loaded prunable
+  backend and ask it for its =:list=, using the file's statements only to decide
+  what is declared. Note the guard (=lib/guard.lisp=) is the safety net for an
+  empty file on a fresh machine; test that path too.
+- **#7:** =prunable-p= excludes =:parallel= backends silently. Either prune them
+  one statement at a time (groups already walk) or print one =[skip]= line per
+  parallel backend with undeclared items and say so in the manual. Prefer the
+  explicit skip: it is the narrower change and the manual can state it.
+- Done when the =prune= gap rows for #8 (one per listing kind) are hard, and a
+  new fence covers a =:parallel t= backend with one undeclared item (either gone
+  or named in a skip line). Mutant: restore either exclusion.
+
+* 6. Emitted script carries :run (correctness) -- #9
+
+=emit sh= renders a =:run= backend as =sh "$SHTAR_BACKEND_DIR/pipe.sh" ...= but
+the script never defines =SHTAR_BACKEND_DIR= (or =SHTAR_DIR=), so it fails 127 or
+aborts under =sh -eu=. The renderer already refuses a =:lisp= backend in a
+comment (=src/render/guarded.lisp:28=) but is silent here.
+- Decision: bake the resolved absolute backend path (or the env header) at emit
+  time, or refuse =:run= in the same voice as =:lisp=. Baking the path makes the
+  promise ("a second client") true without a portable script; refusing is the
+  smaller fix but weakens the feature. Prefer baking the path, with the refusal
+  as fallback if the path would leak machine-specific state.
+- Done when fence =kinds-script= gap row for =pipe= is hard: the emitted script
+  runs under =sh -eu= on a clean machine and converges to the same state shtar
+  does. Mutant: drop the env/path from the emitted text.
+
+* 7. CLI error precedence (correctness) -- #2
+
+=config-command= (=src/cli/user-commands.lisp:4=) reads the whole config before
+looking the word up, so an unknown word on a machine with no config reports the
+missing config path and never mentions the word.
+- Fix: look the word up as a verb first (dispatch already does), and for a
+  non-verb word decide whether a config defines it; when the config is missing,
+  say both facts in one line ("nosuchverb is not a shtar verb, and there is no
+  config at PATH to define one. Try --help."), exit 2.
+- Done when a case in =test/run.sh= (CLI section) covers unknown word with no
+  config, and fence =verbs= still passes (exit 2, no backtrace). Mutant: restore
+  the eager =read-configuration=.
+
+* 8. Missing backend coverage (capability) -- #3
+
+=lib/managers.lisp= offers six managers; =dnf=, =zypper= and =apk= have no
+backend, so the "whichever manager is on PATH" promise fails on Fedora,
+openSUSE and Alpine. The module's own answer is already loud and correct; the
+gap is capability.
+- Fix: ship =backends/dnf.lisp=, =backends/zypper.lisp=, =backends/apk.lisp= as
+  four-template =defbackend= forms modelled on =backends/apt.lisp=, or (cheaper)
+  narrow =*managers*=, the module docstring and the README table to the three
+  implemented managers. Prefer shipping them: the module's promise is the feature.
+- This is pure data in =backends/= plus =test/stub.sh= managers for the fence, no
+  =src/= growth, and it expands the =arity=, =chunked=, =drift= populations, so
+  do it *after* #5 and #8 have made those fences hard (otherwise new kinds arrive
+  carrying gap rows).
+- Done when fence =grammar= gap rows #3 are hard and the new kinds pass every
+  =kinds-*= fence row.
+
+* 9. Manual and example drift (docs) -- #6, #10
+
+- **#10** (do with item 2): the manual's =:lisp= example calls =(touch ...)=, a
+  name the config vocabulary does not provide, so copying it fails. Either write
+  the example with =with-open-file :if-does-not-exist :create= or add =touch= to
+  the vocabulary. Pick the example rewrite: it needs no core lines.
+- **#6** (do with item 4): =README.org= verb block omits =shtar version=.
+  Add the line; fence =verbs= gap row #6 becomes hard; =make doc= and the
+  contract test keep the generated reference in step.
+- Done when both =lisp= and =verbs= gap rows are hard and no doc-only gap remains.
+
+* Dependencies and sequence at a glance
+
+1. Commit the 0.3.0 + fences baseline.
+2. #12 + #1 (one branch, one root).
+3. #11 and #10 (same fence, shared commit window).
+4. #13, then #5 (validation sits on the clean error channel from item 2).
+5. #4 and #6 (forget verb + verb-block docs together).
+6. #8 + #7 (one file, one behaviour decision).
+7. #9.
+8. #2.
+9. #3 (last, over already-hard fences).
+10. =make test=, =make mutants=, =make doc=, CHANGELOG entry, close the issues
+    from commit messages.
+
+* Not in this plan
+
+The gaps =FENCES-REPORT.md= §5 leaves open on purpose: Windows (=#+win32= is not
+reachable from CI), the Dockerfile (no test target should pull an image silently),
+the emitted script under =set -o pipefail= (not POSIX), and wall-clock bounds
+(structural, content is asserted, never time). They stay recorded, not scheduled.
