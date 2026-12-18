@@ -10,12 +10,11 @@
 ;;;;
 ;;;; :owned  shtar applied it, so it may revert it when the line goes away.
 ;;;; :lock   what the backend's :lock said -- a version, a commit, a checksum.
-
 (in-package :cl-user)
-
 (defpackage :shtar.record
   (:use :cl :shtar.conditions :shtar.text :shtar.statement :shtar.backend)
   (:export #:*record-path* #:*record-key* #:recording-p #:statement-key #:entry-key
            #:make-entry #:entry-statement #:record-entries #:save-entries
            #:orphans #:orphan-statements #:with-record-held #:forget #:claim
-           #:record-generations #:*generations*))
+           #:record-generations #:*generations* #:dead-section-count
+           #:forget-config #:forget-dead))

@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased — the thirteen open issues
+
+**Fixed**
+
+- Compiler warnings from a config form no longer leak onto the answer or an
+  emitted script: evaluation muffles them at the boundary (#1, #12).
+- An error signalled inside a `:lisp` backend is a failed statement naming its
+  site and message, exit 1, with nothing claimed in the record (#11).
+- `:after` must be a list of backend names, and a name no backend answers to is
+  refused instead of silently dropped (#13).
+- A template-only backend refuses an argument past its arity as a config error;
+  a `:run`/`:lisp` backend warns when it cannot know (#5).
+- The record's sections whose config file is gone are counted by `doctor` and
+  dropped only by `shtar forget --gone` or `shtar forget --config PATH` (#4).
+- `sync --prune` asks every loaded listable backend, even one the file never
+  mentions, and a `:parallel` backend with undeclared items gets one `[skip]`
+  line instead of being skipped silently (#8, #7).
+- `emit sh` bakes the backend environment into its header, so a `:run` backend
+  in the emitted script works outside shtar under `sh -eu` (#9).
+- An unknown word on a machine with no config names both facts and exits 2 (#2).
+- `dnf`, `zypper` and `apk` backends ship alongside the managers module (#3).
+- The manual's `:lisp` example uses only the config vocabulary (#10), and its
+  verb block lists `shtar version` and `shtar forget` (#6).
+
+**Added**
+
+- `shtar forget --gone` and `shtar forget --config PATH` for record sections
+  whose config file is gone.
+- `dnf`, `zypper` and `apk` backends, with stub-manager coverage in the fences.
+
 ## 0.3.0 — 2026-12-11
 
 The version you can install.

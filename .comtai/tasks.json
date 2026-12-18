@@ -1,0 +1,136 @@
+{
+  "version": 2,
+  "next_id": 14,
+  "tasks": [
+    {
+      "id": 1,
+      "title": "config warning noise",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-18T20:32:27.829123659Z",
+      "updated": "2026-12-18T21:01:10.633640735Z"
+    },
+    {
+      "id": 2,
+      "title": "emit script stdout purity",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-18T20:32:27.850266904Z",
+      "updated": "2026-12-18T21:01:10.650304436Z"
+    },
+    {
+      "id": 3,
+      "title": "lisp backend condition boundary",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-18T20:32:27.870773170Z",
+      "updated": "2026-12-18T21:01:10.665649662Z"
+    },
+    {
+      "id": 4,
+      "title": "after validation",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-18T20:32:27.893270577Z",
+      "updated": "2026-12-18T21:01:10.681929464Z"
+    },
+    {
+      "id": 5,
+      "title": "surplus arg arity",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-18T20:32:27.912518948Z",
+      "updated": "2026-12-18T21:01:10.696002311Z"
+    },
+    {
+      "id": 6,
+      "title": "record lifecycle forget/doctor",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-18T20:32:27.931872148Z",
+      "updated": "2026-12-18T21:01:10.709805779Z"
+    },
+    {
+      "id": 7,
+      "title": "prune unmentioned backends",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-18T20:32:27.951892862Z",
+      "updated": "2026-12-18T21:01:10.725205708Z"
+    },
+    {
+      "id": 8,
+      "title": "prune parallel",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-18T20:32:27.971244930Z",
+      "updated": "2026-12-18T21:01:10.738888141Z"
+    },
+    {
+      "id": 9,
+      "title": "emitted script :run backend",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-18T20:32:27.990203364Z",
+      "updated": "2026-12-18T21:01:10.749752056Z"
+    },
+    {
+      "id": 10,
+      "title": "CLI error precedence",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-18T20:32:28.008114871Z",
+      "updated": "2026-12-18T21:01:10.761184222Z"
+    },
+    {
+      "id": 11,
+      "title": "dnf zypper apk backends",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-18T20:32:28.029687256Z",
+      "updated": "2026-12-18T21:01:10.771059715Z"
+    },
+    {
+      "id": 12,
+      "title": "README verb block version",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-18T20:32:28.048482627Z",
+      "updated": "2026-12-18T21:01:10.781384076Z"
+    },
+    {
+      "id": 13,
+      "title": "manual lisp example touch",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-18T20:32:28.066994354Z",
+      "updated": "2026-12-18T21:01:10.793456870Z"
+    }
+  ]
+}

@@ -219,5 +219,71 @@ git)
         *) exit 1 ;;
     esac ;;
 
+dnf)
+    # dnf list --installed [NAME] | install -y NAME | remove -y NAME
+    verb=$1
+    shift
+    case $verb in
+        list)
+            wanted=$(names "$@")
+            if [ -n "$wanted" ]; then
+                status=0
+                for name in $wanted; do
+                    installed "$name" || status=1
+                done
+                exit $status
+            fi
+            echo "Installed Packages"
+            all ;;
+        install) for name in $(names "$@"); do put "$name"; done ;;
+        remove|erase) for name in $(names "$@"); do drop "$name"; done ;;
+        *) exit 1 ;;
+    esac ;;
+
+zypper)
+    # zypper ... search --installed-only [--match-exact] NAME | install -y NAME | remove -y NAME
+    verb=""
+    target=""
+    skip=0
+    for word in "$@"; do
+        if [ "$skip" = 1 ]; then skip=0; continue; fi
+        case $word in
+            -t) skip=1 ;;
+            -*) ;;
+            search|install|in|remove|rm) verb=$word ;;
+            *) [ -z "$target" ] && target=$word ;;
+        esac
+    done
+    case $verb in
+        search)
+            if [ -n "$target" ]; then
+                installed "$target" && echo "i | $target | $(version "$target") | x86_64 | @System"
+            else
+                for name in $(all); do
+                    echo "i | $name | $(version "$name") | x86_64 | @System"
+                done
+            fi ;;
+        install|in) put "$target" ;;
+        remove|rm) drop "$target" ;;
+        *) exit 1 ;;
+    esac ;;
+
+apk)
+    # apk info [-e NAME] | add NAME | del NAME
+    verb=$1
+    shift
+    case $verb in
+        info)
+            if [ "${1:-}" = "-e" ]; then
+                shift
+                installed "$(names "$@")"
+            else
+                all
+            fi ;;
+        add) for name in $(names "$@"); do put "$name"; done ;;
+        del|remove) for name in $(names "$@"); do drop "$name"; done ;;
+        *) exit 1 ;;
+    esac ;;
+
 *)  echo "stub: no idea how to be $program" >&2; exit 1 ;;
 esac

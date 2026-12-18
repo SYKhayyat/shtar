@@ -51,4 +51,5 @@ user's own backends shadow the shipped ones."
     (fail 'backend-error
           "no backends in ~a -- a config can say nothing without one"
           *backend-dir*))
+  (check-after-targets)
   (backend-names))

@@ -25,3 +25,13 @@ demo|src/cli/paths.lisp|(let ((root (shipped-root)))|(let ((root nil))|the shipp
 grammar|lib/managers.lisp|(unless (and symbol (fboundp symbol))|(when nil|: (pkg ...) has no dnf backend, and says so
 errors|src/reader/form.lisp|(fail 'config-error "~a~%    ~a~@[~%    ~a~]"|(fail 'config-error "~a~%    ~a"|is reported, and the message names it
 verbs|src/cli/verbs.lisp|(make-verb :name :doctor :function 'run-doctor|(make-verb :name :doctorx :function 'run-doctor|the manual's 'doctor' is a verb the tool has
+errors|src/reader/form.lisp|(handler-bind ((warning #'muffle-warning))|(handler-bind ()|an unknown backend is answered with no compiler warning before it
+lisp|src/reader/form.lisp|(handler-bind ((warning #'muffle-warning))|(handler-bind ()|:lisp: emit sh writes the script and nothing else
+lisp|src/run/perform.lisp|(values nil (format nil "the :lisp backend signalled: ~a" condition))|(values t (format nil "the :lisp backend signalled: ~a" condition))|an error inside a :lisp backend exits 1 on check
+policies|src/backend/contract.lisp|(when (and after (not (after-names-p after)))|(when nil|:after: a bare name instead of a list is refused
+arity|src/backend/arity.lisp|(when (> (length args) arity)|(when nil|a surplus argument is refused as a config error
+record|src/record/lifecycle.lisp|(not (probe-file path))|nil|doctor reports the section whose config is gone
+prune|src/engine/prune.lisp|(dolist (name (backend-names))|(dolist (name (mapcar #'car (groups-of (indexed statements))))|an empty file prunes what the backend lists
+prune|src/engine/prune.lisp|(if (backend-parallel backend)|(if nil|an undeclared item is named in a skip line
+kinds-script|src/render/builtins.lisp|(write-env out)|nil|pipe: the script runs clean under a caller's set -e
+verbs|src/cli/user-commands.lisp|(unless (or (string= file "-") (probe-file file))|(unless nil|an unknown word with no config is refused

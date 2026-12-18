@@ -245,7 +245,11 @@ a backend script can find its own directory: `:run "sh \"$SHTAR_BACKEND_DIR/x.sh
                                        (concatenate 'string (home) "/"))))
             (ecase action
               (:check  (and (probe-file path) t))
-              (:apply  (ensure-directories-exist path) (touch path) t)
+              (:apply  (ensure-directories-exist path)
+                       (with-open-file (s path :direction :output :if-exists :append
+                                               :if-does-not-exist :create)
+                         (write-string "" s))
+                       t)
               (:revert (ignore-errors (delete-file path)) t)
               (:list   (mapcar #'pathname-name
                                (directory (merge-pathnames "notes/*.*" "~/"))))))))
@@ -294,7 +298,9 @@ Delete the line, and `check` shows `[orph]`, `emit sh` carries the removal, and
 Only what shtar installed is ever taken out. Something already true the first
 time it was declared is not claimed, so deleting its line leaves it alone. That
 is the difference from `--prune`, which removes *everything* a `:list` backend
-has and the file does not name -- for apt, that is the whole system.
+has and the file does not name -- for apt, that is the whole system. A
+`:parallel` backend is never pruned item by item: if it has undeclared items,
+`--prune` prints one `[skip]` line for it and leaves them for you.
 
 | where | `$XDG_STATE_HOME/shtar/record.sexp`, else `~/.local/state/shtar/record.sexp` |
 | keyed by | the config file's absolute path: two configs never revert each other |
@@ -378,14 +384,18 @@ shtar doctor           # what this machine has: shell, backends, config, record
 shtar init [DIR]       # write a config that already works
 shtar repl             # the config language, live, one form at a time
 shtar completion bash  # or zsh
+shtar forget --gone    # drop record sections whose config file is gone
+shtar forget --config PATH  # drop one dead config's section
+shtar forget apt ripgrep    # forget one entry: leave it installed, stop owning it
 shtar help [VERB]      # the manual's shape, or one verb's page
+shtar version          # print the version, and nothing else
 shtar ANY-OTHER-WORD   # a function your config defines
 #+end_src
 
 Options: `--config PATH` (`-` reads standard input), `--dir PATH`,
 `--backend-dir PATH` (a colon separated search path; later directories shadow
 earlier ones), `--lib-dir PATH` (the same, for `include`; default `<dir>/lib`),
-`--prune`, `--record PATH`, `--no-record`, `--all`.
+`--prune`, `--record PATH`, `--no-record`, `--all`, `--gone`.
 
 Exit codes: `0` fine, `1` something unsatisfied or failed, `2` your file or a
 backend is wrong, `3` the machine refused, `4` shtar broke, `130` you interrupted
@@ -611,7 +621,7 @@ does.
 | `src/config/`     | the config language: its package, builtins, and vocabulary    |
 | `src/cli/`        | the verb table, arguments, paths, exit codes, and the verbs that describe the tool to itself |
 | `doc/`            | `reference.org`, generated from the verb table by `make doc`  |
-| `backends/*.lisp`     | backends: apt pacman brew flatpak npm pipx cargo github gsettings symlink dir file service pipe |
+| `backends/*.lisp`     | backends: apt dnf pacman zypper apk brew flatpak npm pipx cargo github gsettings symlink dir file service pipe |
 | `lib/*.lisp`          | modules: guard, history, edit, native-paths               |
 | `example/config.lisp` | a config that uses them                                 |
 

@@ -551,6 +551,10 @@ expect_in   "and explains the contract" "action word"
 
 run nonsense
 expect_code "an unknown verb is refused" 2
+run nonsense --dir "$tmp/no-config-here"
+expect_code "an unknown verb with no config is still refused" 2
+expect_in   "and names the word" "nonsense is not a shtar verb"
+expect_in   "and names the config path it looked for" "no-config-here"
 
 section
 ### the rest of the surface is open too -----------------------------------

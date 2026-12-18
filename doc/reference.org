@@ -48,6 +48,11 @@ Read forms from the terminal until :quit. The config is already loaded.
 Print a completion script for bash or zsh.
 
 Print a completion script for bash or zsh.
+* forget [BACKEND ARG...]
+Forget a recorded entry, or sections whose config is gone.
+
+Forget one recorded entry, or drop record sections: --gone for every
+section whose config file is gone, or --config PATH for that one.
 * help [VERB]
 Print the manual, or one verb's usage and docstring.
 

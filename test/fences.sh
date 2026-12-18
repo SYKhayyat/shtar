@@ -150,10 +150,12 @@ implemented-kinds() {
 #   form:STATEMENT a statement that cannot be made true
 #   readonly-dir   the directory the backend writes into refuses
 table='
+apk|(apk "fence-pkg")|program:apk
 apt|(apt "fence-pkg")|program:apt-get
 brew|(brew "fence-formula")|program:brew
 cargo|(cargo "fence-tool")|program:cargo
 dir|(dir "~/fence-dir")|form:(dir "/proc/fence-nope/inside")
+dnf|(dnf "fence-pkg")|program:dnf
 file|(file "~/fence-src" "~/fence-dst")|form:(file "~/fence-absent-src" "~/fence-dst")
 flatpak|(flatpak "org.fence.App")|program:flatpak
 github|(github "https://example.invalid/fence" "~/fence-repo")|program:git
@@ -164,6 +166,7 @@ pipe|(pipe "fence-item")|readonly-dir
 pipx|(pipx "fence-tool")|program:pipx
 service|(service "fence.service")|program:systemctl
 symlink|(symlink "~/fence-src" "~/fence-link")|form:(symlink "~/fence-src" "/proc/fence-link")
+zypper|(zypper "fence-pkg")|program:zypper
 '
 
 ## fence_table -------------------------------------------------------------
@@ -334,8 +337,6 @@ LISP
         strict=$?
         if [ "$strict" -eq 0 ]; then
             ok "$kind: the script runs clean under a caller's set -e"
-        elif grep -q 'SHTAR_' "$script"; then
-            gap "$kind: the script names a \$SHTAR_ variable that nothing in it sets, so it cannot run outside shtar (filed as issue #9)"
         else
             bad "$kind: the script runs clean under a caller's set -e (exit $strict)"
             head -3 "$tmp/script/$kind/script.log"
@@ -500,7 +501,8 @@ LISP
             if printf '%s' "$out" | grep -qF "[rm  ]"; then
                 ok "$kind: and prunes what the file does not name"
             else
-                gap "$kind: an empty file prunes nothing -- --prune only asks backends the file mentions (filed as issue #8)"
+                bad "$kind: an empty file prunes what the backend lists"
+                printf '%s\n' "$out" | head -4
             fi
         else
             on "$home" adopt "$kind"
@@ -510,6 +512,52 @@ LISP
     done <<EOF
 $table
 EOF
+
+    # A :parallel backend is not pruned item by item: one skip line names it,
+    # and the undeclared item stays where it is.
+    home=$tmp/prune/parallel/home
+    cfg=$tmp/prune/parallel/cfg
+    machine "$home"
+    mkdir -p "$home/par"
+    : > "$home/par/stray"
+    write-config "$cfg" <<'LISP'
+(defbackend par
+  :parallel t
+  :check  "test -f \"$HOME/par/{1}\""
+  :list   "ls \"$HOME/par\" 2>/dev/null"
+  :revert "rm -f \"$HOME/par/{1}\""
+  :apply  "mkdir -p \"$HOME/par\" && : > \"$HOME/par/{1}\"")
+(par "keep")
+LISP
+    on "$home" sync --prune --dir "$cfg"
+    expect_code ":parallel: --prune still converges and exits 0" 0
+    expect_in   ":parallel: an undeclared item is named in a skip line" "[skip] par"
+    expect_in   ":parallel: and the skip line says why" "backend is :parallel"
+    expect_file ":parallel: and the undeclared item is left alone" "$home/par/stray"
+    expect_file ":parallel: while the declared item was applied" "$home/par/keep"
+
+    # The guard is the safety net for an empty file: more removals than its
+    # limit stops the sync before anything changes.
+    ghome=$tmp/prune/guard/home
+    gcfg=$tmp/prune/guard/cfg
+    machine "$ghome"
+    mkdir -p "$ghome/pool"
+    : > "$ghome/pool/one"
+    : > "$ghome/pool/two"
+    write-config "$gcfg" <<'LISP'
+(include "guard")
+(defbackend pool
+  :check  "test -f \"$HOME/pool/{1}\""
+  :list   "ls \"$HOME/pool\" 2>/dev/null"
+  :revert "rm -f \"$HOME/pool/{1}\""
+  :apply  "mkdir -p \"$HOME/pool\" && : > \"$HOME/pool/{1}\"")
+(setf *guard-limit* 1)
+LISP
+    on "$ghome" sync --prune --dir "$gcfg"
+    expect_code "guard: an empty file past the limit stops the sync" 3
+    expect_in   "guard: and names what it would remove" "would remove 2 things"
+    expect_file "guard: and nothing was removed" "$ghome/pool/one"
+    expect_file "guard: not even the second" "$ghome/pool/two"
 }
 
 ## fence_drift -------------------------------------------------------------
@@ -720,9 +768,32 @@ LISP
 $surplus
 LISP
         on "$home" sync --dir "$cfg"
+        surplus_out=$out
+        surplus_code=$code
         settled "$home" "$cfg" > "$tmp/arity/$kind/surplus-0"
+        on "$tmp/none" describe "$kind"
+        described=$out
+        case $described in
+        *':run '*|*':lisp '*)
+            if printf '%s' "$surplus_out" | grep -qF "cannot check"; then
+                ok "$kind: a surplus argument is reported to the person running it"
+            else
+                bad "$kind: a surplus argument is reported to the person running it"
+            fi ;;
+        *)
+            if [ "$surplus_code" = 2 ]; then
+                ok "$kind: a surplus argument is refused as a config error"
+            else
+                bad "$kind: a surplus argument is refused as a config error (exit $surplus_code)"
+            fi ;;
+        esac
         if cmp -s "$tmp/arity/$kind/plain-0" "$tmp/arity/$kind/surplus-0"; then
-            gap "$kind: a surplus argument changes nothing and is reported to nobody (filed as issue #5)"
+            case $described in
+            *':run '*|*':lisp '*)
+                ok "$kind: a surplus argument is noticed" ;;
+            *)
+                bad "$kind: a surplus argument changes nothing and is reported to nobody" ;;
+            esac
         else
             ok "$kind: a surplus argument is noticed"
         fi
@@ -891,10 +962,17 @@ LISP
 (chatty "a-note")
 LISP
     on "$home" emit sh --dir "$cfg"
+    printf '%s\n' "$out" > "$tmp/lisp/chatty.sh"
     case $(printf '%s\n' "$out" | head -1) in
     '#!/bin/sh') ok ":lisp: emit sh writes the script and nothing else" ;;
-    *) gap "a warning made while the config loads is written above #!/bin/sh, so the emitted file is not a script (filed as issue #12)" ;;
+    *) bad ":lisp: emit sh writes the script and nothing else (line 1: $(printf '%s\n' "$out" | head -1))" ;;
     esac
+    if sh -n "$tmp/lisp/chatty.sh" 2>/dev/null; then
+        ok ":lisp: and a config that warns while loading still yields a shell script"
+    else
+        bad ":lisp: and a config that warns while loading still yields a shell script"
+        head -3 "$tmp/lisp/chatty.sh"
+    fi
 
     # The manual's own example, run as written: it is what a reader copies.
     example=$(awk '/A backend may be a Lisp function/{found=1}
@@ -914,7 +992,8 @@ LISP
         code=$?
         case $out in
         *"undefined function"*|*"Unhandled"*|*"unhandled"*)
-            gap "the manual's own :lisp example does not run: it calls a name the config vocabulary does not have (filed as issue #10)" ;;
+            bad "the manual's own :lisp example runs without an undefined name"
+            printf '%s\n' "$out" | head -4 ;;
         *)
             if [ "$code" = 0 ]; then
                 ok "the manual's :lisp example runs as written"
@@ -936,16 +1015,30 @@ LISP
               --backend-dir "$root/backends" --lib-dir "$root/lib" \
               --record "$home.record" 2>&1)
     code=$?
-    case $out in
-    *Backtrace*|*backtrace*|*"Unhandled SIMPLE-ERROR"*)
-        gap "an error inside a :lisp backend is a raw condition with a backtrace, not a config failure naming the statement (filed as issue #11)" ;;
-    *)
-        if [ "$code" = 2 ] || [ "$code" = 4 ]; then
-            ok "an error inside a :lisp backend is reported, not a backtrace"
-        else
-            bad "an error inside a :lisp backend is reported, not a backtrace (exit $code)"
-        fi ;;
-    esac
+    expect_code "an error inside a :lisp backend exits 1 on check" 1
+    if printf '%s' "$out" | grep -qE 'Backtrace|backtrace|Unhandled'; then
+        bad "an error inside a :lisp backend is reported, not a backtrace"
+        printf '%s\n' "$out" | head -4
+    else
+        ok "an error inside a :lisp backend is reported, not a backtrace"
+    fi
+    if printf '%s' "$out" | grep -qF "config.lisp:"; then
+        ok "an error inside a :lisp backend names the statement's site"
+    else
+        bad "an error inside a :lisp backend names the statement's site"
+    fi
+    out=$(HOME=$home PATH="$home/bin:$PATH" "$SHTAR" sync --dir "$cfg" \
+              --backend-dir "$root/backends" --lib-dir "$root/lib" \
+              --record "$home.record" 2>&1)
+    code=$?
+    expect_code "an error inside a :lisp backend exits 1 on sync" 1
+    expect_in   "an error inside a :lisp backend is reported as a failure" "[FAIL] broken"
+    expect_in   "an error inside a :lisp backend carries the condition message" "boom"
+    if [ -e "$home.record" ] && grep -qF ':backend "broken"' "$home.record"; then
+        bad "an error inside a :lisp backend claims nothing in the record"
+    else
+        ok "an error inside a :lisp backend claims nothing in the record"
+    fi
 }
 
 ## fence_policies ----------------------------------------------------------
@@ -1122,6 +1215,37 @@ LISP
         esac
     done
 
+    # :after given a bare name is refused, and a name no backend answers to is
+    # refused rather than silently dropped from the ordering.
+    home=$tmp/policies/after-bare/home
+    cfg=$tmp/policies/after-bare/cfg
+    machine "$home"
+    write-config "$cfg" <<'LISP'
+(defbackend second-one
+  :after first-one
+  :lisp (lambda (action args) (declare (ignore action args)) t))
+(defbackend first-one
+  :lisp (lambda (action args) (declare (ignore action args)) t))
+(second-one "b")
+(first-one "a")
+LISP
+    on "$home" check --dir "$cfg"
+    expect_code ":after: a bare name instead of a list is refused" 2
+    expect_in   ":after: and the refusal says it takes a list" "list of backend names"
+
+    home=$tmp/policies/after-unknown/home
+    cfg=$tmp/policies/after-unknown/cfg
+    machine "$home"
+    write-config "$cfg" <<'LISP'
+(defbackend second-one
+  :after (nosechbackend)
+  :lisp (lambda (action args) (declare (ignore action args)) t))
+(second-one "b")
+LISP
+    on "$home" check --dir "$cfg"
+    expect_code ":after: an unknown name is refused, not dropped" 2
+    expect_in   ":after: and the refusal names the backend it cannot find" "nosechbackend"
+
     # :list-complete -- one :list answers a whole group instead of a question per
     # statement: the same answers, one call.
     home=$tmp/policies/list-complete/home
@@ -1226,8 +1350,8 @@ LISP
 
 ## fence_record ------------------------------------------------------------
 # The record is one file holding every config's entries. Two promises: a sync of
-# one config never loses another's, and the record only names configs that are
-# still there. The second is issue #4, so it is a gap row until it is fixed.
+# one config never loses another's, and a section whose config file is gone is
+# visible to doctor and dropped only by an explicit forget.
 fence_record() {
     home=$tmp/record/home
     cfg_a=$tmp/record/a/cfg
@@ -1248,14 +1372,70 @@ LISP
         bad "the record holds one section per config (it holds $sections)"
         cat "$home.record" 2>/dev/null | head -5
     fi
+
+    # A deleted config leaves a section; doctor sees it and says so.
     rm -rf "$tmp/record/a"
-    on "$home" sync --dir "$cfg_b"
-    dead=$(grep -cF -- "$cfg_a" "$home.record" 2>/dev/null || true)
-    if [ "${dead:-0}" -eq 0 ]; then
-        ok "the record forgets a config whose file is gone"
+    on "$home" doctor --dir "$cfg_b"
+    expect_in "doctor reports the section whose config is gone" "1 section"
+    expect_in "and says a config is not there" "not there"
+
+    # One live section's bytes, to prove forget leaves it untouched.
+    file_a=$cfg_a/config.lisp
+    file_b=$cfg_b/config.lisp
+    live_line=$(grep -nF "(:config \"$file_b\"" "$home.record" | cut -d: -f1 | head -1)
+    tail -n +"$live_line" "$home.record" > "$tmp/record/live-before"
+
+    on "$home" forget --config "$file_a"
+    expect_code "forget --config drops one dead section" 0
+    expect_in   "and says which section it dropped" "forgot the section"
+    if grep -qF -- "$file_a" "$home.record" 2>/dev/null; then
+        bad "the dropped section is gone from the record"
     else
-        gap "the record keeps $dead section(s) for a config whose file is gone (filed as issue #4)"
+        ok "the dropped section is gone from the record"
     fi
+    live_line=$(grep -nF "(:config \"$file_b\"" "$home.record" | cut -d: -f1 | head -1)
+    tail -n +"$live_line" "$home.record" > "$tmp/record/live-after"
+    if cmp -s "$tmp/record/live-before" "$tmp/record/live-after"; then
+        ok "forget leaves every live section byte-identical"
+    else
+        bad "forget leaves every live section byte-identical"
+        diff "$tmp/record/live-before" "$tmp/record/live-after" | head -6
+    fi
+
+    # A sync after the forget does not bring the dead section back.
+    on "$home" sync --dir "$cfg_b"
+    expect_code "a sync after forget succeeds" 0
+    if grep -qF -- "$file_a" "$home.record" 2>/dev/null; then
+        bad "a second sync does not recreate the forgotten section"
+    else
+        ok "a second sync does not recreate the forgotten section"
+    fi
+
+    # --gone drops every dead section and keeps the live one.
+    cfg_c=$tmp/record/c/cfg
+    cfg_d=$tmp/record/d/cfg
+    file_c=$cfg_c/config.lisp
+    file_d=$cfg_d/config.lisp
+    write-config "$cfg_c" <<LISP
+(apt "record-c")
+LISP
+    write-config "$cfg_d" <<LISP
+(apt "record-d")
+LISP
+    on "$home" sync --dir "$cfg_c"
+    on "$home" sync --dir "$cfg_d"
+    rm -rf "$tmp/record/c" "$tmp/record/d"
+    on "$home" forget --gone
+    expect_code "forget --gone drops every dead section" 0
+    expect_in   "and counts what it dropped" "forgot 2 dead sections"
+    if grep -qE -- "$file_c|$file_d" "$home.record" 2>/dev/null; then
+        bad "and no dead section is left in the record"
+    else
+        ok "and no dead section is left in the record"
+    fi
+    expect_file_in "and the live section is still there" "$home.record" "$file_b"
+    on "$home" doctor --dir "$cfg_b"
+    expect_in "doctor now reports no dead section" "no section names a config that is gone"
 }
 
 ## fence_install -----------------------------------------------------------
@@ -1491,9 +1671,9 @@ LISP
             expect_in   "$manager: and the statement is missing, so it is declared" "[ -- ] $manager"
             expect_in   "$manager: and it names the package" "fence-pkg"
         else
-            expect_code "$manager: (pkg ...) has no $manager backend, and says so" 2
-            expect_in   "$manager: and the message names $manager" "$manager"
-            gap "no backend ships for $manager: (pkg ...) is a loud error there, not a statement (filed as issue #3)"
+            expect_code "$manager: (pkg ...) has a $manager backend" 1
+            expect_in   "$manager: and the statement is declared" "[ -- ] $manager"
+            bad "$manager: a manager in lib/managers.lisp has a backend"
         fi
     done > "$tmp/grammar/report"
     report=$(cat "$tmp/grammar/report")
@@ -1561,7 +1741,10 @@ EOF
 LISP
     on "$home" check --dir "$cfg"
     if printf '%s\n' "$out" | grep -qE 'STYLE-WARNING|compilation unit finished'; then
-        gap "an unknown backend is answered, but eight lines of compiler warning come before the answer (filed as issue #1)"
+        bad "an unknown backend is answered with no compiler warning before it"
+        printf '%s\n' "$out" | head -6
+    else
+        ok "an unknown backend is answered with no compiler warning before it"
     fi
 }
 
@@ -1600,6 +1783,13 @@ fence_verbs() {
         on "$home" help "$word"
         expect_code "the verb '$word' has a page of its own" 0
     done
+
+    # A word that is neither a verb nor a config function, on a machine whose
+    # config does not exist: both facts in one line, exit 2.
+    on "$home" nosuchword --dir "$tmp/verbs/empty"
+    expect_code "an unknown word with no config is refused" 2
+    expect_in   "and names the word" "nosuchword is not a shtar verb"
+    expect_in   "and says there is no config to define one" "no config at"
 
     # Called once on a machine that has a config, every verb either works or says
     # what it needs. What none of them may do is fall over: exit 3 (the machine

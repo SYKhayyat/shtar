@@ -34,7 +34,7 @@
      (:module "backend"
       :serial t
       :components ((:file "package") (:file "struct") (:file "register")
-                   (:file "contract") (:file "define") (:file "lookup")
+                   (:file "contract") (:file "arity") (:file "define") (:file "lookup")
                    (:file "load") (:file "layers")))
      (:module "process"
       :serial t
@@ -52,7 +52,8 @@
       :serial t
       :components ((:file "package") (:file "state") (:file "identity")
                    (:file "read") (:file "write") (:file "entries")
-                   (:file "lockfile") (:file "ownership") (:file "orphans")))
+                   (:file "lockfile") (:file "ownership") (:file "orphans")
+                   (:file "lifecycle")))
      (:module "render"
       :serial t
       :components ((:file "package") (:file "registry") (:file "define")
@@ -80,7 +81,7 @@
       :serial t
       :components ((:file "package") (:file "version") (:file "verbs")
                    (:file "usage") (:file "parse") (:file "paths")
-                   (:file "configuration") (:file "run-verbs")
+                   (:file "configuration") (:file "run-verbs") (:file "forget")
                    (:file "user-commands") (:file "discover") (:file "describe")
                    (:file "doctor") (:file "programs")
                    (:file "init") (:file "repl") (:file "completion")
