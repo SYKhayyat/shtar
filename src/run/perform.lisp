@@ -11,9 +11,9 @@ is one shape, below it there are two, and nothing else in the program knows."
         (seconds (backend-timeout backend)))
     (handler-case (call-lisp-timed function action args seconds)
       (sb-ext:timeout ()
-        (values nil (format nil "timed out after ~a second~:p" seconds)))
+        (values nil (format nil "timed out after ~a second~:p" seconds) t))
       (error (condition)
-        (values nil (format nil "the :lisp backend signalled: ~a" condition))))))
+        (values nil (format nil "the :lisp backend signalled: ~a" condition) t)))))
 (defun call-lisp-timed (function action args seconds)
   (if seconds
       (sb-ext:with-timeout seconds (call-lisp function action args))

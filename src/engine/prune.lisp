@@ -11,6 +11,9 @@
         (remember result)
         result))))
 (defun prune-part (name declared)
+  (handler-case (prune-backend name declared)
+    (shtar-error (condition) (failed-part name condition))))
+(defun prune-backend (name declared)
   (let* ((backend (find-backend name))
          (left (and (listable-p backend)
                     (undeclared-statements name backend (gethash name declared)))))
@@ -18,13 +21,16 @@
       (if (backend-parallel backend)
           (cons :skip (parallel-skip name left))
           (cons :left left)))))
+(defun failed-part (name condition)
+  (cons :failed (make-result (make-stmt name nil nil nil) :failed
+                             (princ-to-string condition))))
 (defun prune-scan (statements)
-  "Values: statements to revert, and skip results for :parallel backends."
+  "Values: statements to revert, and results for skipped or failed backends."
   (let* ((declared (declared-table statements))
-         (parts (loop for name in (backend-names)
-                      collect (prune-part name declared))))
+         (parts (loop for name in (backend-names) collect (prune-part name declared))))
     (values (loop for part in parts when (eq (car part) :left) append (cdr part))
-            (loop for part in parts when (eq (car part) :skip) collect (cdr part)))))
+            (loop for part in parts
+                  when (member (car part) '(:skip :failed)) collect (cdr part)))))
 (defun declared-table (statements)
   "Backend name -> the first arguments the file declares for it."
   (let ((table (make-hash-table :test 'equal)))

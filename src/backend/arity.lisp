@@ -11,26 +11,31 @@
   (let ((close (position #\} text :start (1+ open))))
     (when (and close (not (and (plusp open)
                                (char= (char text (1- open)) #\$))))
-      (brace-key (subseq text (1+ open) close)))))
+      (let ((key (subseq text (1+ open) close)))
+        (if (member key '("" "*") :test #'string=) :any (brace-key key))))))
 (defun largest-brace-key (text)
-  "The largest {N} in TEXT, ignoring ${X} and {*}."
+  "The largest {N} in TEXT, ignoring ${X}, or :any for {} / {*}."
   (loop with max = 0 with index = 0
         for open = (position #\{ text :start index)
-        while open do (setf max (max max (or (brace-value text open) 0))
-                            index (next-brace text open))
+        while open do (let ((value (brace-value text open)))
+                        (if (eq value :any) (return :any)
+                            (setf max (max max (or value 0))
+                                  index (next-brace text open))))
         finally (return max)))
 (defun template-only-p (backend)
   (and (not (backend-run backend)) (not (backend-lisp backend))))
+(defun template-widths (backend)
+  (loop for value in (list (backend-check backend)
+                           (backend-apply backend)
+                           (backend-revert backend)
+                           (backend-list backend))
+        when (stringp value) collect (largest-brace-key value)))
 (defun template-arity (backend)
-  "The most arguments BACKEND's templates ask for, and at least one."
-  (max 1
-       (reduce #'max
-               (loop for value in (list (backend-check backend)
-                                        (backend-apply backend)
-                                        (backend-revert backend)
-                                        (backend-list backend))
-                     when (stringp value) collect (largest-brace-key value))
-               :initial-value 0)))
+  "The most arguments BACKEND's templates ask for, or NIL when unbounded."
+  (let ((keys (template-widths backend)))
+    (if (member :any keys)
+        nil
+        (max 1 (reduce #'max keys :initial-value 0)))))
 (defun warn-surplus (statement backend)
   (format *error-output*
           "shtar: ~a: backend ~s is a :run/:lisp command, so shtar cannot check how many arguments it uses (got ~a)~@[  (~a)~]~%"
@@ -47,7 +52,7 @@
           (check-template-args statement backend arity args)
           (when (> (length args) 1) (warn-surplus statement backend))))))
 (defun check-template-args (statement backend arity args)
-  (when (> (length args) arity)
+  (when (and arity (> (length args) arity))
     (let ((*site* (shtar.statement:stmt-site statement)))
       (fail 'config-error "~s takes at most ~a argument~:p, so it ignores ~s"
             (backend-name backend) arity (nthcdr arity args)))))

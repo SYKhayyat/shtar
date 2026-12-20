@@ -365,6 +365,36 @@ LISP
     done <<EOF
 $table
 EOF
+
+    # Relative paths are resolved before they are baked into the script.
+    rel=$tmp/script/relative
+    home=$rel/home
+    machine "$home"
+    mkdir -p "$rel/cfg/backends" "$rel/elsewhere"
+    cat > "$rel/cfg/backends/local.lisp" <<'LISP'
+(defbackend local :run "sh \"$SHTAR_BACKEND_DIR/local.sh\"")
+LISP
+    cat > "$rel/cfg/backends/local.sh" <<'SH'
+#!/bin/sh
+action=${1:-}; name=${2:-}
+case "$action" in
+ check) test -f "$SHTAR_DIR/local-$name" ;;
+ apply) mkdir -p "$SHTAR_DIR" && : > "$SHTAR_DIR/local-$name" ;;
+ revert) rm -f "$SHTAR_DIR/local-$name" ;;
+ list) : ;;
+esac
+SH
+    printf '(local "fence-item")\n' > "$rel/cfg/config.lisp"
+    out=$(cd "$rel" && HOME=$home PATH="$home/bin:$PATH" SHTAR_SHIPPED="$root" \
+          "$SHTAR" emit sh --dir cfg --record "$home.record" 2>&1)
+    code=$?
+    expect_code "relative dir: emit sh writes a script" 0
+    printf '%s\n' "$out" > "$rel/run.sh"
+    ( cd "$rel/elsewhere" && HOME=$home PATH="$home/bin:$PATH" \
+        sh -eu "$rel/run.sh" > "$rel/script.log" 2>&1 )
+    code=$?
+    expect_code "relative dir: the script runs from another directory" 0
+    expect_file "relative dir: and finds its local backend and SHTAR_DIR" "$rel/cfg/local-fence-item"
 }
 
 ## fence_kinds_failure -----------------------------------------------------
@@ -800,6 +830,49 @@ LISP
     done <<EOF
 $table
 EOF
+
+    # Templates that take every argument have no upper bound.
+    home=$tmp/arity/all-args/home
+    cfg=$tmp/arity/all-args/cfg
+    machine "$home"
+    write-config "$cfg" <<'LISP'
+(defbackend allargs :check "test -n \"{}\"")
+(defbackend starargs :check "test -n \"{*}\"")
+(allargs "a" "b")
+(starargs "c" "d")
+LISP
+    on "$home" check --dir "$cfg"
+    expect_code "a {} or {*} template accepts any number of arguments" 0
+    expect_in   "and both statements are checked" "2 statements: 2 ok"
+
+    # The same rule applies when doctor or repl loads the config.
+    write-config "$cfg" <<'LISP'
+(defbackend one :check "true" :apply "true")
+(one "a" "b")
+LISP
+    on "$home" doctor --dir "$cfg"
+    expect_code "doctor refuses a surplus argument" 1
+    expect_in   "and doctor reports the arity error" "takes at most"
+    out=$(printf ':quit\n' | HOME=$home PATH="$home/bin:$PATH" SHTAR_SHIPPED="$root" \
+          "$SHTAR" repl --dir "$cfg" --backend-dir "$root/backends" --lib-dir "$root/lib" \
+          --record "$home.record" 2>&1)
+    code=$?
+    expect_code "repl refuses a config with a surplus argument" 0
+    expect_in   "and repl reports the arity error" "takes at most"
+    write-config "$cfg" <<'LISP'
+(defbackend one :check "true" :apply "true")
+LISP
+    out=$(printf '(one "a" "b")\n(statements)\n:quit\n' | \
+          HOME=$home PATH="$home/bin:$PATH" SHTAR_SHIPPED="$root" \
+          "$SHTAR" repl --dir "$cfg" --backend-dir "$root/backends" --lib-dir "$root/lib" \
+          --record "$home.record" 2>&1)
+    code=$?
+    expect_in "repl refuses an interactive surplus argument" "takes at most"
+    if printf '%s' "$out" | grep -qF '(one "a" "b")'; then
+        bad "repl does not keep the rejected statement"
+    else
+        ok "repl does not keep the rejected statement"
+    fi
 }
 
 # What a run left behind: the machine, and whatever the run wrote next to the
@@ -954,14 +1027,20 @@ LISP
         head -3 "$tmp/lisp/script.log"
     fi
 
-    # The script is the script and nothing else. A config that warns while it
-    # loads puts the warning on the same stream, above `#!/bin/sh'.
-    write-config "$cfg" <<LISP
+    # The script is the script and nothing else. Config output and warnings
+    # stay on stderr, and compiler chatter is muffled.
+    write-config "$cfg" <<'LISP'
 (defbackend chatty
   :lisp (lambda (action args) (declare (ignore args)) t))
+(format t "config says hi~%")
+(warn "config warns")
 (chatty "a-note")
 LISP
-    on "$home" emit sh --dir "$cfg"
+    out=$(HOME=$home PATH="$home/bin:$PATH" SHTAR_SHIPPED="$root" \
+          "$SHTAR" emit sh --dir "$cfg" --backend-dir "$root/backends" \
+          --lib-dir "$root/lib" --record "$home.record" 2>"$tmp/lisp/chatty.err")
+    code=$?
+    expect_code ":lisp: emit sh with a chatty config exits 0" 0
     printf '%s\n' "$out" > "$tmp/lisp/chatty.sh"
     case $(printf '%s\n' "$out" | head -1) in
     '#!/bin/sh') ok ":lisp: emit sh writes the script and nothing else" ;;
@@ -972,6 +1051,13 @@ LISP
     else
         bad ":lisp: and a config that warns while loading still yields a shell script"
         head -3 "$tmp/lisp/chatty.sh"
+    fi
+    if grep -qF "config says hi" "$tmp/lisp/chatty.err" &&
+       grep -qF "config warns" "$tmp/lisp/chatty.err"; then
+        ok ":lisp: config output and warnings stay on stderr"
+    else
+        bad ":lisp: config output and warnings stay on stderr"
+        head -4 "$tmp/lisp/chatty.err"
     fi
 
     # The manual's own example, run as written: it is what a reader copies.
@@ -1016,6 +1102,9 @@ LISP
               --record "$home.record" 2>&1)
     code=$?
     expect_code "an error inside a :lisp backend exits 1 on check" 1
+    expect_in   "an error inside a :lisp backend is a failure on check" "[FAIL] broken"
+    expect_in   "an error inside a :lisp backend carries its message on check" "boom"
+    expect_in   "an error inside a :lisp backend is counted failed on check" "1 failed"
     if printf '%s' "$out" | grep -qE 'Backtrace|backtrace|Unhandled'; then
         bad "an error inside a :lisp backend is reported, not a backtrace"
         printf '%s\n' "$out" | head -4
@@ -1038,6 +1127,22 @@ LISP
         bad "an error inside a :lisp backend claims nothing in the record"
     else
         ok "an error inside a :lisp backend claims nothing in the record"
+    fi
+
+    # A :list function that signals is a failed backend result, not an exit 4.
+    write-config "$cfg" <<'LISP'
+(defbackend list-broken
+  :lisp (lambda (action args) (declare (ignore action args)) (error "list boom")))
+(dir "~/notes")
+LISP
+    on "$home" sync --prune --dir "$cfg"
+    expect_code ":lisp: a signalling :list fails the run instead of crashing" 1
+    expect_in   ":lisp: and reports the backend as failed" "[FAIL] list-broken"
+    expect_in   ":lisp: and carries the condition message" "list boom"
+    if printf '%s' "$out" | grep -qE 'Backtrace|Unhandled|debugger invoked'; then
+        bad ":lisp: a signalling :list is reported, not a backtrace"
+    else
+        ok ":lisp: a signalling :list is reported, not a backtrace"
     fi
 }
 
@@ -1245,6 +1350,15 @@ LISP
     on "$home" check --dir "$cfg"
     expect_code ":after: an unknown name is refused, not dropped" 2
     expect_in   ":after: and the refusal names the backend it cannot find" "nosechbackend"
+    on "$home" doctor --dir "$cfg"
+    expect_code ":after: doctor also refuses an unknown name" 1
+    expect_in   ":after: and doctor names the backend it cannot find" "nosechbackend"
+    out=$(printf ':quit\n' | HOME=$home PATH="$home/bin:$PATH" SHTAR_SHIPPED="$root" \
+          "$SHTAR" repl --dir "$cfg" --backend-dir "$root/backends" --lib-dir "$root/lib" \
+          --record "$home.record" 2>&1)
+    code=$?
+    expect_code ":after: repl refuses an unknown name too" 0
+    expect_in   ":after: and repl names the backend it cannot find" "nosechbackend"
 
     # :list-complete -- one :list answers a whole group instead of a question per
     # statement: the same answers, one call.
@@ -1436,6 +1550,38 @@ LISP
     expect_file_in "and the live section is still there" "$home.record" "$file_b"
     on "$home" doctor --dir "$cfg_b"
     expect_in "doctor now reports no dead section" "no section names a config that is gone"
+
+    # A config reached through a symlinked parent keeps the resolved record key.
+    lhome=$tmp/record/link/home
+    lreal=$tmp/record/link/real
+    llink=$tmp/record/link/link
+    machine "$lhome"
+    mkdir -p "$lreal"
+    ln -s "$lreal" "$llink"
+    write-config "$lreal" <<'LISP'
+(defbackend symlinked
+  :lisp (lambda (action args) (declare (ignore args)) (eq action :apply)))
+(symlinked "item")
+LISP
+    on "$lhome" sync --dir "$llink"
+    expect_code "symlinked parent: sync records the config" 0
+    rm "$lreal/config.lisp"
+    on "$lhome" forget --config "$llink/config.lisp"
+    expect_code "symlinked parent: forget --config drops the stored section" 0
+    expect_in   "symlinked parent: and says which section it dropped" "forgot the section"
+    if grep -qF "$lreal/config.lisp" "$lhome.record" 2>/dev/null; then
+        bad "symlinked parent: the recorded section is gone"
+    else
+        ok "symlinked parent: the recorded section is gone"
+    fi
+
+    # An unreadable record is a doctor problem, not a clean bill of health.
+    chome=$tmp/record/corrupt/home
+    machine "$chome"
+    printf 'garbage (((' > "$chome.record"
+    on "$chome" doctor --dir "$cfg_b"
+    expect_code "doctor reports an unreadable record" 1
+    expect_in   "doctor says the record cannot be read" "cannot be read"
 }
 
 ## fence_install -----------------------------------------------------------

@@ -35,10 +35,11 @@ comments skipped, so a site names the form's line, not the blank line before it.
              (values (if end (+ end 2) size) nil)))
           (t (values at t)))))
 (defun eval-form (form package site)
-  "Evaluate FORM in PACKAGE with SITE, muffling compiler chatter."
+  "Evaluate FORM in PACKAGE with SITE, keeping stdout clean and compiler chatter quiet."
   (let ((*package* package) (*site* site)
+        (*standard-output* *error-output*)
         (*compile-print* nil) (*compile-verbose* nil))
-    (handler-bind ((warning #'muffle-warning))
+    (handler-bind ((style-warning #'muffle-warning))
       (eval-guarded form))))
 (defun eval-guarded (form)
   (handler-case (eval form)

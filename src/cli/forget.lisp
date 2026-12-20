@@ -32,13 +32,16 @@ section whose config file is gone, or --config PATH for that one."
     (multiple-value-bind (dropped kept) (shtar.record:forget-config key)
       (declare (ignore kept))
       (report-section key dropped))))
+(defun dead-count ()
+  (if (and *record-path* (probe-file *record-path*))
+      (shtar.record:dead-section-count *record-path*)
+      0))
 (defun dead-row ()
-  (let ((count (if (and *record-path* (probe-file *record-path*))
-                   (handler-case (shtar.record:dead-section-count *record-path*)
-                     (error () 0))
-                   0)))
-    (row "dead record"
-         (if (zerop count)
-             "no section names a config that is gone"
-             (format nil "~a section~:p name a config that is not there (shtar forget --gone)" count))
-         (if (zerop count) :ok :bad))))
+  (handler-case (dead-row-count (dead-count))
+    (error (condition) (row "dead record" (bad-line condition) :bad))))
+(defun dead-row-count (count)
+  (row "dead record"
+       (if (zerop count)
+           "no section names a config that is gone"
+           (format nil "~a section~:p: the config file is not there (shtar forget --gone)" count))
+       (if (zerop count) :ok :bad)))

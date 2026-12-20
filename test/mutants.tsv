@@ -1,7 +1,7 @@
 table|backends/dir.lisp|(defbackend dir|(defbackend dirx|the table and the tree name the same kinds
-kinds-probe|src/run/probe.lisp|(if (eq done (not (stmt-inverted statement))) :satisfied :missing))|(if done :satisfied :satisfied))|: check on a clean machine exits 1
+kinds-probe|src/run/probe.lisp|(t (values :missing nil))|(t (values :satisfied nil))|: check on a clean machine exits 1
 kinds-apply|src/run/command.lisp|(:apply (backend-apply backend))|(:apply nil)|: the check that follows exits 0
-kinds-idempotent|src/run/probe.lisp|(if (eq done (not (stmt-inverted statement))) :satisfied :missing))|(if done :missing :missing))|: and changes nothing
+kinds-idempotent|src/run/probe.lisp|((eq done (not (stmt-inverted statement))) (values :satisfied nil))|((eq done (not (stmt-inverted statement))) (values :missing nil))|: and changes nothing
 kinds-script|src/render/guarded.lisp|(command-for backend action args))))|(command-for backend :check args))))|: the script leaves the machine where shtar left it
 kinds-failure|src/run/enact.lisp|(if done|(if (or done t)|: a failing apply exits 1
 kinds-removal|src/engine/recorder.lisp|((eq state :changed) :changed)|((eq state :changed) :keep)|: and removes what it installed
@@ -25,11 +25,18 @@ demo|src/cli/paths.lisp|(let ((root (shipped-root)))|(let ((root nil))|the shipp
 grammar|lib/managers.lisp|(funcall symbol package)|(funcall symbol "not-fence-pkg")|and it names the package
 errors|src/reader/form.lisp|(fail 'config-error "~a~%    ~a~@[~%    ~a~]"|(fail 'config-error "~a~%    ~a"|is reported, and the message names it
 verbs|src/cli/verbs.lisp|(make-verb :name :doctor :function 'run-doctor|(make-verb :name :doctorx :function 'run-doctor|the manual's 'doctor' is a verb the tool has
-errors|src/reader/form.lisp|(handler-bind ((warning #'muffle-warning))|(handler-bind ()|an unknown backend is answered with no compiler warning before it
-lisp|src/reader/form.lisp|(handler-bind ((warning #'muffle-warning))|(handler-bind ()|:lisp: emit sh writes the script and nothing else
-lisp|src/run/perform.lisp|(values nil (format nil "the :lisp backend signalled: ~a" condition))|(values t (format nil "the :lisp backend signalled: ~a" condition))|an error inside a :lisp backend exits 1 on check
+errors|src/reader/form.lisp|(handler-bind ((style-warning #'muffle-warning))|(handler-bind ()|an unknown backend is answered with no compiler warning before it
+lisp|src/reader/form.lisp|(*standard-output* *error-output*)|(*standard-output* *standard-output*)|:lisp: emit sh writes the script and nothing else
+lisp|src/reader/form.lisp|(handler-bind ((style-warning #'muffle-warning))|(handler-bind ((warning #'muffle-warning))|:lisp: config output and warnings stay on stderr
+lisp|src/run/perform.lisp|(values nil (format nil "the :lisp backend signalled: ~a" condition) t)|(values nil (format nil "the :lisp backend signalled: ~a" condition) nil)|an error inside a :lisp backend is a failure on check
 policies|src/backend/contract.lisp|(when (and after (not (after-names-p after)))|(when nil|:after: a bare name instead of a list is refused
-arity|src/backend/arity.lisp|(when (> (length args) arity)|(when nil|a surplus argument is refused as a config error
+arity|src/backend/arity.lisp|(when (and arity (> (length args) arity))|(when nil|a surplus argument is refused as a config error
+arity|src/backend/arity.lisp|(if (member :any keys)|(if nil|a {} or {*} template accepts any number of arguments
+lisp|src/run/items.lisp|(fail 'run-error "backend ~s :list signalled: ~a"|(error "backend ~s :list signalled: ~a"|:lisp: a signalling :list fails the run instead of crashing
+kinds-script|src/cli/paths.lisp|(format nil "SHTAR_DIR=~a" (absolute-directory (shtar-directory options)))|(format nil "SHTAR_DIR=~a" (shtar-directory options))|relative dir: and finds its local backend and SHTAR_DIR
+policies|src/cli/doctor.lisp|(validate-configuration)|nil|:after: doctor also refuses an unknown name
+record|src/cli/forget.lisp|(error (condition) (row "dead record" (bad-line condition) :bad))|(error () (dead-row-count 0))|doctor reports an unreadable record
+record|src/cli/paths.lisp|(if (probe-file parent)|(if nil|symlinked parent: and says which section it dropped
 record|src/record/lifecycle.lisp|(not (probe-file path))|nil|doctor reports the section whose config is gone
 prune|src/engine/prune.lisp|(loop for name in (backend-names)|(loop for name in (mapcar #'car (groups-of (indexed statements)))|an empty file prunes what the backend lists
 prune|src/engine/prune.lisp|(if (backend-parallel backend)|(if nil|an undeclared item is named in a skip line

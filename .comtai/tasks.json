@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "next_id": 14,
+  "next_id": 22,
   "tasks": [
     {
       "id": 1,
@@ -131,6 +131,126 @@
       },
       "created": "2026-12-18T20:32:28.066994354Z",
       "updated": "2026-12-18T21:01:10.793456870Z"
+    },
+    {
+      "id": 14,
+      "title": "fix emit relative SHTAR paths (#14)",
+      "state": "done",
+      "branch": "main",
+      "location": {
+        "file": "src/cli/paths.lisp",
+        "line": 77
+      },
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-20T16:07:07.380104084Z",
+      "updated": "2026-12-20T16:24:58.430461432Z"
+    },
+    {
+      "id": 15,
+      "title": "fix :lisp :list boundary in prune (#15)",
+      "state": "done",
+      "branch": "main",
+      "location": {
+        "file": "src/run/items.lisp",
+        "line": 10
+      },
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-20T16:07:07.391284040Z",
+      "updated": "2026-12-20T16:24:58.438176940Z"
+    },
+    {
+      "id": 16,
+      "title": "show :lisp check failure in check (#16)",
+      "state": "done",
+      "branch": "main",
+      "location": {
+        "file": "src/run/probe.lisp",
+        "line": 17
+      },
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-20T16:07:07.401957380Z",
+      "updated": "2026-12-20T16:24:58.443428520Z"
+    },
+    {
+      "id": 17,
+      "title": "accept {} and {*} templates in arity check (#17)",
+      "state": "done",
+      "branch": "main",
+      "location": {
+        "file": "src/backend/arity.lisp",
+        "line": 15
+      },
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-20T16:07:07.412139718Z",
+      "updated": "2026-12-20T16:24:58.449529687Z"
+    },
+    {
+      "id": 18,
+      "title": "report unreadable record in doctor (#18)",
+      "state": "done",
+      "branch": "main",
+      "location": {
+        "file": "src/cli/forget.lisp",
+        "line": 35
+      },
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-20T16:07:07.421801754Z",
+      "updated": "2026-12-20T16:24:58.455066007Z"
+    },
+    {
+      "id": 19,
+      "title": "apply config validation in doctor/repl (#19)",
+      "state": "done",
+      "branch": "main",
+      "location": {
+        "file": "src/cli/configuration.lisp",
+        "line": 8
+      },
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-20T16:07:07.431428465Z",
+      "updated": "2026-12-20T16:24:58.460059034Z"
+    },
+    {
+      "id": 20,
+      "title": "match symlinked config parent in forget (#20)",
+      "state": "done",
+      "branch": "main",
+      "location": {
+        "file": "src/cli/paths.lisp",
+        "line": 61
+      },
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-20T16:07:07.441054102Z",
+      "updated": "2026-12-20T16:24:58.465893703Z"
+    },
+    {
+      "id": 21,
+      "title": "keep config stdout off stdout and user warnings visible (#21)",
+      "state": "done",
+      "branch": "main",
+      "location": {
+        "file": "src/reader/form.lisp",
+        "line": 37
+      },
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-20T16:07:07.451611728Z",
+      "updated": "2026-12-20T16:24:58.471446896Z"
     }
   ]
 }

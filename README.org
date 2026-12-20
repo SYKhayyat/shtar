@@ -235,6 +235,8 @@ say their lists are complete.
 
 Every backend runs with `SHTAR_DIR` and `SHTAR_BACKEND_DIR` in its environment, so
 a backend script can find its own directory: `:run "sh \"$SHTAR_BACKEND_DIR/x.sh\""`.
+`emit sh` writes both variables as absolute paths, so the script still works when
+run from another directory.
 
 **A backend may be a Lisp function instead of a command:**
 

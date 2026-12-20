@@ -37,6 +37,7 @@
   (if (not (probe-file (config-file options)))
       (values :bad "(not found: shtar init writes one)")
       (handler-case (progn (clear-statements) (read-and-eval-file (config-file options))
+                           (validate-configuration)
                            (values :ok (format nil "(~a statements)" (length (statements)))))
         (error (condition) (values :bad (bad-line condition))))))
 (defun bad-line (condition)

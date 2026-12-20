@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased — audit fixes
+
+**Fixed**
+
+- `emit sh` resolves `SHTAR_DIR` and `SHTAR_BACKEND_DIR` to absolute paths before
+  baking them into the script, so a relative `--dir` still runs elsewhere (#14).
+- A `:lisp` backend whose `:list` signals is reported as a failed backend result
+  during `--prune` instead of escaping as an internal exit 4 (#15).
+- `check` reports a signaling `:lisp` backend as `[FAIL]` with its condition
+  message, and `sync` stops before applying it, rather than calling it missing
+  (#16).
+- Template-only backends using `{}` or `{*}` accept any number of arguments
+  instead of being capped at one (#17).
+- `doctor` reports an unreadable record as a problem instead of treating it as
+  zero dead sections (#18).
+- `doctor` and `repl` apply the same `:after`-target and arity checks as `check`,
+  including interactive REPL statements (#19).
+- `forget --config` resolves a symlinked config parent directory, matching the
+  key recorded when the file existed (#20).
+- Config evaluation keeps stdout clean for `emit sh` and keeps user warnings on
+  stderr instead of muffling them with compiler diagnostics (#21).
+
 ## Unreleased — the thirteen open issues
 
 **Fixed**
