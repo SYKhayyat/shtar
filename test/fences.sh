@@ -23,6 +23,7 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
 SHTAR_SHIPPED=$root
 export SHTAR_SHIPPED
 tmp=$(mktemp -d)
+tmp=$(cd "$tmp" && pwd -P)   # a physical path, so record keys match on macOS
 trap 'chmod -R u+w "$tmp" 2>/dev/null; rm -rf "$tmp"' EXIT
 unset XDG_CONFIG_HOME XDG_STATE_HOME   # the record must land in the throwaway HOME
 cd "$tmp" || exit 1                    # a verb that writes a relative path writes it here
@@ -1598,10 +1599,11 @@ fence_install() {
     had_dist=no
     [ -d "$root/dist" ] && had_dist=yes
     # package.sh reads the tree it stands in and writes ./dist, like CI runs it.
-    ( cd "$root" && SHTAR_CORE=$SHTAR sh scripts/package.sh linux "$(uname -m)" ) \
+    case $(uname -s) in Darwin) host_os=darwin ;; *) host_os=linux ;; esac
+    ( cd "$root" && SHTAR_CORE=$SHTAR sh scripts/package.sh "$host_os" "$(uname -m)" ) \
         > "$work/package.log" 2>&1
     built=$?
-    tarball=$root/dist/shtar-linux-$(uname -m).tar.gz
+    tarball=$root/dist/shtar-$host_os-$(uname -m).tar.gz
     if [ "$built" -ne 0 ] || [ ! -f "$tarball" ]; then
         bad "a release tarball is built from this tree"
         head -3 "$work/package.log"

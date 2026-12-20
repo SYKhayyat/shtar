@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "next_id": 24,
+  "next_id": 25,
   "tasks": [
     {
       "id": 1,
@@ -281,6 +281,21 @@
       },
       "created": "2026-12-20T17:07:41.569933472Z",
       "updated": "2026-12-20T17:07:41.616582830Z"
+    },
+    {
+      "id": 24,
+      "title": "Fix the macOS fences: physical tmp paths and the host tarball name",
+      "state": "done",
+      "branch": "main",
+      "location": {
+        "file": "test/fences.sh",
+        "line": 24
+      },
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-20T17:12:53.069273737Z",
+      "updated": "2026-12-20T17:12:53.090388195Z"
     }
   ]
 }
