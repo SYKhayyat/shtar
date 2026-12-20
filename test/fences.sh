@@ -29,7 +29,7 @@ cd "$tmp" || exit 1                    # a verb that writes a relative path writ
 
 . "$root/test/lib.sh"
 
-SHTAR=$tmp/shtar                  # set by build-image: a saved image of this tree
+SHTAR=$tmp/shtar                  # set by build_image: a saved image of this tree
 out=""
 code=0
 
@@ -60,7 +60,7 @@ on() {                             # on HOME ARGS...
 }
 
 # shtar on a machine whose manager says no.
-on-failing() {                     # on-failing HOME PROGRAM ARGS...
+on_failing() {                     # on_failing HOME PROGRAM ARGS...
     run_home=$1
     program=$2
     shift 2
@@ -88,7 +88,7 @@ gap() {
     printf 'gap  %s\n' "$1"
 }
 
-write-config() {                   # write-config DIR: the statement(s) on stdin
+write_config() {                   # write_config DIR: the statement(s) on stdin
     mkdir -p "$1/backends"
     cat > "$1/config.lisp"
 }
@@ -114,7 +114,7 @@ snapshot() {                       # snapshot HOME
 # The image is built from the sources this tree has *now*: a cached ./shtar-core
 # would be an instrument that lies as soon as someone mutates src/, which is
 # exactly what test/mutants.sh does.
-build-image() {
+build_image() {
     printf 'building a saved image of this tree: '
     if sbcl --noinform --non-interactive --disable-debugger \
          --eval '(require :asdf)' \
@@ -134,7 +134,7 @@ build-image() {
 }
 
 # The kinds this tree implements, asked of the tool itself.
-implemented-kinds() {
+implemented_kinds() {
     on "$tmp/none" backends
     printf '%s' "$out" | grep -E '^[a-z0-9-]+$' | LC_ALL=C sort
 }
@@ -174,7 +174,7 @@ zypper|(zypper "fence-pkg")|program:zypper
 # and applied -- a backend with a :check and no :apply is a statement that can
 # never be made true.
 fence_table() {
-    tree=$(implemented-kinds | tr '\n' ' ')
+    tree=$(implemented_kinds | tr '\n' ' ')
     named=''
     while IFS='|' read -r kind statement failmode; do
         [ -n "$kind" ] || continue
@@ -222,7 +222,7 @@ fence_kinds_probe() {
         [ -n "$kind" ] || continue
         n=$((n + 1))
         machine "$tmp/probe/$kind/home"
-        write-config "$tmp/probe/$kind/cfg" <<LISP
+        write_config "$tmp/probe/$kind/cfg" <<LISP
 $statement
 LISP
         on "$tmp/probe/$kind/home" check --dir "$tmp/probe/$kind/cfg"
@@ -231,7 +231,7 @@ LISP
         expect_in   "$kind: in a run of one statement" "1 statement: 1 missing"
         # The same statement twice makes a group, which is where a backend that
         # offers :check-many is asked once for both instead of twice for one.
-        write-config "$tmp/probe/$kind/cfg" <<LISP2
+        write_config "$tmp/probe/$kind/cfg" <<LISP2
 $statement
 $statement
 LISP2
@@ -252,7 +252,7 @@ fence_kinds_apply() {
         home=$tmp/apply/$kind/home
         cfg=$tmp/apply/$kind/cfg
         machine "$home"
-        write-config "$cfg" <<LISP
+        write_config "$cfg" <<LISP
 $statement
 LISP
         on "$home" sync --dir "$cfg"
@@ -278,7 +278,7 @@ fence_kinds_idempotent() {
         cfg=$tmp/idem/$kind/cfg
         record=$home.record
         machine "$home"
-        write-config "$cfg" <<LISP
+        write_config "$cfg" <<LISP
 $statement
 LISP
         on "$home" sync --dir "$cfg"
@@ -320,7 +320,7 @@ fence_kinds_script() {
         cfg=$tmp/script/$kind/cfg
         script=$tmp/script/$kind/run.sh
         machine "$home"
-        write-config "$cfg" <<LISP
+        write_config "$cfg" <<LISP
 $statement
 LISP
         on "$home" sync --dir "$cfg"
@@ -410,17 +410,17 @@ fence_kinds_failure() {
         machine "$home"
         case $failmode in
             program:*)
-                write-config "$cfg" <<LISP
+                write_config "$cfg" <<LISP
 $statement
 LISP
-                on-failing "$home" "${failmode#program:}" sync --dir "$cfg" ;;
+                on_failing "$home" "${failmode#program:}" sync --dir "$cfg" ;;
             form:*)
-                write-config "$cfg" <<LISP
+                write_config "$cfg" <<LISP
 ${failmode#form:}
 LISP
                 on "$home" sync --dir "$cfg" ;;
             readonly-dir)
-                write-config "$cfg" <<LISP
+                write_config "$cfg" <<LISP
 $statement
 LISP
                 chmod a-w "$cfg"
@@ -453,7 +453,7 @@ fence_kinds_removal() {
         cfg=$tmp/remove/$kind/cfg
         machine "$home"
         contents "$home" > "$tmp/remove/$kind/pristine"
-        write-config "$cfg" <<LISP
+        write_config "$cfg" <<LISP
 $statement
 LISP
         on "$home" sync --dir "$cfg"
@@ -468,7 +468,7 @@ LISP
         expect_in   "$kind: and removes what it installed" "[rm  ] $kind"
         # Declared again from scratch, it is missing: what the check says about
         # the machine, not what the (now empty) file says.
-        write-config "$tmp/remove/$kind/again" <<LISP
+        write_config "$tmp/remove/$kind/again" <<LISP
 $statement
 LISP
         on "$home" check --dir "$tmp/remove/$kind/again"
@@ -511,7 +511,7 @@ fence_prune() {
         home=$tmp/prune/$kind/home
         cfg=$tmp/prune/$kind/cfg
         machine "$home"
-        write-config "$cfg" <<LISP
+        write_config "$cfg" <<LISP
 $statement
 LISP
         on "$tmp/none" describe "$kind"
@@ -550,7 +550,7 @@ EOF
     machine "$home"
     mkdir -p "$home/par"
     : > "$home/par/stray"
-    write-config "$cfg" <<'LISP'
+    write_config "$cfg" <<'LISP'
 (defbackend par
   :parallel t
   :check  "test -f \"$HOME/par/{1}\""
@@ -574,7 +574,7 @@ LISP
     mkdir -p "$ghome/pool"
     : > "$ghome/pool/one"
     : > "$ghome/pool/two"
-    write-config "$gcfg" <<'LISP'
+    write_config "$gcfg" <<'LISP'
 (include "guard")
 (defbackend pool
   :check  "test -f \"$HOME/pool/{1}\""
@@ -603,7 +603,7 @@ fence_drift() {
         home=$tmp/drift/$kind/home
         cfg=$tmp/drift/$kind/cfg
         machine "$home"
-        write-config "$cfg" <<LISP
+        write_config "$cfg" <<LISP
 ($kind "fence-lock")
 LISP
         on "$home" sync --dir "$cfg"
@@ -731,7 +731,7 @@ fence_hooks() {
         mkdir -p "$where"
         : > "$fired"
         machine "$home"
-        write-config "$cfg" <<LISP
+        write_config "$cfg" <<LISP
 (defun record-it (&rest arguments)
   (declare (ignore arguments))
   (with-open-file (s "$fired" :direction :output :if-exists :append
@@ -743,7 +743,7 @@ LISP
         case $event in
         :statement-ok)     on "$home" sync --no-record --dir "$cfg"   # already true, not shtar's
                            on "$home" sync --dir "$cfg" ;;
-        :statement-failed) on-failing "$home" apt-get sync --dir "$cfg" ;;
+        :statement-failed) on_failing "$home" apt-get sync --dir "$cfg" ;;
         *)                 on "$home" sync --dir "$cfg" ;;
         esac
         expect_file_in "$event: fires on a shipped kind" "$fired" "$event"
@@ -766,14 +766,14 @@ fence_arity() {
         for literal in $arguments; do
             n=$((n + 1))
             machine "$home"
-            write-config "$cfg" <<LISP
+            write_config "$cfg" <<LISP
 $statement
 LISP
             on "$home" sync --dir "$cfg"
             settled "$home" "$cfg" > "$tmp/arity/$kind/plain-$n"
             variant=$(printf '%s' "$statement" | sed "s|$literal|$literal-probe|")
             machine "$home"
-            write-config "$cfg" <<LISP
+            write_config "$cfg" <<LISP
 $variant
 LISP
             on "$home" sync --dir "$cfg"
@@ -787,14 +787,14 @@ LISP
         done
         # One argument more than the statement's own shape: nothing reads it.
         machine "$home"
-        write-config "$cfg" <<LISP
+        write_config "$cfg" <<LISP
 $statement
 LISP
         on "$home" sync --dir "$cfg"
         settled "$home" "$cfg" > "$tmp/arity/$kind/plain-0"
         surplus=$(printf '%s' "$statement" | sed 's/)[[:space:]]*$/ "fence-surplus")/')
         machine "$home"
-        write-config "$cfg" <<LISP
+        write_config "$cfg" <<LISP
 $surplus
 LISP
         on "$home" sync --dir "$cfg"
@@ -835,7 +835,7 @@ EOF
     home=$tmp/arity/all-args/home
     cfg=$tmp/arity/all-args/cfg
     machine "$home"
-    write-config "$cfg" <<'LISP'
+    write_config "$cfg" <<'LISP'
 (defbackend allargs :check "test -n \"{}\"")
 (defbackend starargs :check "test -n \"{*}\"")
 (allargs "a" "b")
@@ -846,7 +846,7 @@ LISP
     expect_in   "and both statements are checked" "2 statements: 2 ok"
 
     # The same rule applies when doctor or repl loads the config.
-    write-config "$cfg" <<'LISP'
+    write_config "$cfg" <<'LISP'
 (defbackend one :check "true" :apply "true")
 (one "a" "b")
 LISP
@@ -859,7 +859,7 @@ LISP
     code=$?
     expect_code "repl refuses a config with a surplus argument" 0
     expect_in   "and repl reports the arity error" "takes at most"
-    write-config "$cfg" <<'LISP'
+    write_config "$cfg" <<'LISP'
 (defbackend one :check "true" :apply "true")
 LISP
     out=$(printf '(one "a" "b")\n(statements)\n:quit\n' | \
@@ -943,7 +943,7 @@ fence_lisp() {
     home=$tmp/lisp/home
     cfg=$tmp/lisp/cfg
     machine "$home"
-    write-config "$cfg" <<LISP
+    write_config "$cfg" <<LISP
 $prelude
 (note "first-note")
 (note "second-note")
@@ -966,7 +966,7 @@ LISP
     expect_no_file ":lisp: and the stray is gone from the machine" "$home/notes/stray-note"
 
     # The line goes: the record takes it out, and the function's revert runs.
-    write-config "$cfg" <<LISP
+    write_config "$cfg" <<LISP
 $prelude
 (note "second-note")
 LISP
@@ -976,7 +976,7 @@ LISP
     expect_no_file ":lisp: and the function's revert ran" "$home/notes/first-note"
 
     # A refusal is a result with a reason, not a crash.
-    write-config "$cfg" <<LISP
+    write_config "$cfg" <<LISP
 (defbackend grumpy
   :lisp (lambda (action args)
           (declare (ignore args))
@@ -995,7 +995,7 @@ LISP
 
     # No process per statement: a Lisp backend answers on a machine whose PATH
     # holds nothing shtar could call, while a template backend says so.
-    write-config "$cfg" <<LISP
+    write_config "$cfg" <<LISP
 (defbackend local-only
   :lisp (lambda (action args)
           (declare (ignore action args))
@@ -1010,7 +1010,7 @@ LISP
     expect_in   ":lisp: and answers from Lisp, not from a command" "[ -- ] local-only"
 
     # `emit sh' cannot carry a Lisp backend, and says which one.
-    write-config "$cfg" <<LISP
+    write_config "$cfg" <<LISP
 $prelude
 (note "first-note")
 LISP
@@ -1029,7 +1029,7 @@ LISP
 
     # The script is the script and nothing else. Config output and warnings
     # stay on stderr, and compiler chatter is muffled.
-    write-config "$cfg" <<'LISP'
+    write_config "$cfg" <<'LISP'
 (defbackend chatty
   :lisp (lambda (action args) (declare (ignore args)) t))
 (format t "config says hi~%")
@@ -1068,7 +1068,7 @@ LISP
     if [ -z "$example" ]; then
         bad "the manual's :lisp example is in README.org"
     else
-        write-config "$cfg" <<LISP
+        write_config "$cfg" <<LISP
 $example
 (note "first-note")
 LISP
@@ -1092,7 +1092,7 @@ LISP
 
     # A function that signals instead of refusing: what a config author gets for
     # a typo inside a :lisp backend.
-    write-config "$cfg" <<LISP
+    write_config "$cfg" <<LISP
 (defbackend broken
   :lisp (lambda (action args) (declare (ignore action args)) (error "boom")))
 (broken "x")
@@ -1130,7 +1130,7 @@ LISP
     fi
 
     # A :list function that signals is a failed backend result, not an exit 4.
-    write-config "$cfg" <<'LISP'
+    write_config "$cfg" <<'LISP'
 (defbackend list-broken
   :lisp (lambda (action args) (declare (ignore action args)) (error "list boom")))
 (dir "~/notes")
@@ -1161,7 +1161,7 @@ fence_policies() {
     home=$tmp/policies/when/home
     cfg=$tmp/policies/when/cfg
     machine "$home"
-    write-config "$cfg" <<'LISP'
+    write_config "$cfg" <<'LISP'
 (defun never (statement) (declare (ignore statement)) nil)
 (defbackend shy
   :check  "dpkg -s {1}"
@@ -1185,7 +1185,7 @@ LISP
     home=$tmp/policies/retry/home
     cfg=$tmp/policies/retry/cfg
     machine "$home"
-    write-config "$cfg" <<'LISP'
+    write_config "$cfg" <<'LISP'
 (defbackend shaky
   :check  "dpkg -s {1}"
   :apply  "sudo apt-get install -y {1}"
@@ -1193,7 +1193,7 @@ LISP
   :retry  3)
 (shaky "shaky-pkg")
 LISP
-    on-failing "$home" apt-get sync --dir "$cfg"
+    on_failing "$home" apt-get sync --dir "$cfg"
     expect_code ":retry: an apply that keeps failing exits 1" 1
     expect_in   ":retry: and the failure is reported" "[FAIL]"
     tries=$(grep -c '^sudo apt-get install' "$home/.stub/log")
@@ -1208,7 +1208,7 @@ LISP
     home=$tmp/policies/on-failure/home
     cfg=$tmp/policies/on-failure/cfg
     machine "$home"
-    write-config "$cfg" <<'LISP'
+    write_config "$cfg" <<'LISP'
 (defun stop-it (statement result) (declare (ignore statement result)) :stop)
 (defbackend brittle
   :check  "dpkg -s {1}"
@@ -1218,7 +1218,7 @@ LISP
 (brittle "first-pkg")
 (brittle "second-pkg")
 LISP
-    on-failing "$home" apt-get sync --dir "$cfg"
+    on_failing "$home" apt-get sync --dir "$cfg"
     expect_in ":on-failure: the statement that failed is a failure" "[FAIL] brittle"
     expect_in ":on-failure: and the next one of that backend is skipped" "[skip] brittle"
     expect_in ":on-failure: and the skip names who asked" "an earlier statement asked to stop"
@@ -1233,7 +1233,7 @@ LISP
     home=$tmp/policies/timeout/home
     cfg=$tmp/policies/timeout/cfg
     machine "$home"
-    write-config "$cfg" <<'LISP'
+    write_config "$cfg" <<'LISP'
 (defbackend patient
   :check  "sleep 30"
   :apply  "true"
@@ -1296,7 +1296,7 @@ LISP
         else
             attribute=''
         fi
-        write-config "$cfg" <<LISP
+        write_config "$cfg" <<LISP
 $lanes
 (defbackend second-one
   $attribute
@@ -1325,7 +1325,7 @@ LISP
     home=$tmp/policies/after-bare/home
     cfg=$tmp/policies/after-bare/cfg
     machine "$home"
-    write-config "$cfg" <<'LISP'
+    write_config "$cfg" <<'LISP'
 (defbackend second-one
   :after first-one
   :lisp (lambda (action args) (declare (ignore action args)) t))
@@ -1341,7 +1341,7 @@ LISP
     home=$tmp/policies/after-unknown/home
     cfg=$tmp/policies/after-unknown/cfg
     machine "$home"
-    write-config "$cfg" <<'LISP'
+    write_config "$cfg" <<'LISP'
 (defbackend second-one
   :after (nosechbackend)
   :lisp (lambda (action args) (declare (ignore action args)) t))
@@ -1368,7 +1368,7 @@ LISP
     mkdir -p "$home/.stub/apt"
     : > "$home/.stub/apt/p-one"
     : > "$home/.stub/apt/p-two"
-    write-config "$cfg" <<'LISP'
+    write_config "$cfg" <<'LISP'
 (defbackend whole
   :check  "dpkg -s {1}"
   :apply  "sudo apt-get install -y {1}"
@@ -1402,7 +1402,7 @@ LISP
         else
             attribute=':ignoreme nil'
         fi
-        write-config "$cfg" <<LISP
+        write_config "$cfg" <<LISP
 (defun note (line)
   (with-open-file (s (concatenate (quote string) (home) "/log")
                      :direction :output :if-exists :append
@@ -1471,10 +1471,10 @@ fence_record() {
     cfg_a=$tmp/record/a/cfg
     cfg_b=$tmp/record/b/cfg
     machine "$home"
-    write-config "$cfg_a" <<LISP
+    write_config "$cfg_a" <<LISP
 (apt "record-a")
 LISP
-    write-config "$cfg_b" <<LISP
+    write_config "$cfg_b" <<LISP
 (apt "record-b")
 LISP
     on "$home" sync --dir "$cfg_a"
@@ -1530,10 +1530,10 @@ LISP
     cfg_d=$tmp/record/d/cfg
     file_c=$cfg_c/config.lisp
     file_d=$cfg_d/config.lisp
-    write-config "$cfg_c" <<LISP
+    write_config "$cfg_c" <<LISP
 (apt "record-c")
 LISP
-    write-config "$cfg_d" <<LISP
+    write_config "$cfg_d" <<LISP
 (apt "record-d")
 LISP
     on "$home" sync --dir "$cfg_c"
@@ -1558,7 +1558,7 @@ LISP
     machine "$lhome"
     mkdir -p "$lreal"
     ln -s "$lreal" "$llink"
-    write-config "$lreal" <<'LISP'
+    write_config "$lreal" <<'LISP'
 (defbackend symlinked
   :lisp (lambda (action args) (declare (ignore args)) (eq action :apply)))
 (symlinked "item")
@@ -1737,7 +1737,7 @@ fence_untouched() {
             twin=$home/${relative%-planted}
             if [ -e "$twin" ] && [ ! -e "$home/$relative" ]; then cp "$twin" "$home/$relative"; fi
         done
-        write-config "$cfg" <<LISP
+        write_config "$cfg" <<LISP
 $plant
 LISP
         on "$home" sync --no-record --dir "$cfg"
@@ -1749,7 +1749,7 @@ LISP
             gap "$kind: nothing observable was planted, so 'leaves it alone' is not watched"
             continue
         fi
-        write-config "$cfg" <<LISP
+        write_config "$cfg" <<LISP
 $statement
 LISP
         on "$home" sync --dir "$cfg"
@@ -1799,14 +1799,14 @@ LISP
         bad "the manager population is computed from the module (found none)"
         printf '%s\n' "$out" | head -5
     fi
-    implemented=$(implemented-kinds)
+    implemented=$(implemented_kinds)
     printf '%s\n' "$managers" | while read -r manager program; do
         [ -n "$manager" ] || continue
         home=$tmp/grammar/$manager/home
         cfg=$tmp/grammar/$manager/cfg
         machine "$home"
         ln -sf "$root/test/stub.sh" "$home/bin/$program"
-        write-config "$cfg" <<LISP
+        write_config "$cfg" <<LISP
 (include "managers")
 (setf *managers* '(( $manager "$program")))
 (pkg "fence-pkg")
@@ -1851,7 +1851,7 @@ a backend that cannot be listed|(adopt nosuchbackend)|adopt|2|nosuchbackend
         : > "$cfg/config.lisp"
         case $verb in
             adopt) on "$home" adopt "$needle" ;;
-            *)     write-config "$cfg" <<LISP
+            *)     write_config "$cfg" <<LISP
 $config
 LISP
                    on "$home" "$verb" --dir "$cfg" ;;
@@ -1882,7 +1882,7 @@ EOF
     home=$tmp/errors/noise/home
     cfg=$tmp/errors/noise/cfg
     machine "$home"
-    write-config "$cfg" <<LISP
+    write_config "$cfg" <<LISP
 (nosuchbackend "x")
 LISP
     on "$home" check --dir "$cfg"
@@ -1969,19 +1969,19 @@ usage() {
     printf '\nnothing else runs: sh test/run.sh <fence>\n'
 }
 
-run-fence() {
+run_fence() {
     printf '\n### %s\n' "$1"
     "fence_$(printf '%s' "$1" | tr '-' '_')"
 }
 
-build-image
+build_image
 
 case "${1:-}" in
-    ""|all) for name in $fences; do run-fence "$name"; done ;;
+    ""|all) for name in $fences; do run_fence "$name"; done ;;
     list|help|-h|--help) usage; exit 0 ;;
     *)
         if printf '%s\n' $fences | grep -qx "$1"; then
-            run-fence "$1"
+            run_fence "$1"
         else
             printf 'no fence called %s\n\n' "$1"
             usage

@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "next_id": 23,
+  "next_id": 24,
   "tasks": [
     {
       "id": 1,
@@ -266,6 +266,21 @@
       },
       "created": "2026-12-20T16:47:09.003391695Z",
       "updated": "2026-12-20T16:50:34.305902559Z"
+    },
+    {
+      "id": 23,
+      "title": "Make the fence and mutant scripts run under dash",
+      "state": "done",
+      "branch": "main",
+      "location": {
+        "file": "test/fences.sh",
+        "line": 63
+      },
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-20T17:07:41.569933472Z",
+      "updated": "2026-12-20T17:07:41.616582830Z"
     }
   ]
 }

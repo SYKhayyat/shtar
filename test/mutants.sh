@@ -28,7 +28,7 @@ survived=0
 #   fence | file | from | to | the line that must appear when the fence breaks
 mutants=$root/test/mutants.tsv
 
-copy-tree() {
+copy_tree() {
     mkdir -p "$copy"
     ( cd "$root" && tar cf - --exclude=.git --exclude=shtar-core . ) | tar xf - -C "$copy"
 }
@@ -46,7 +46,7 @@ open(path, 'w').write(text.replace(old, new, 1))
 PY
 }
 
-run-mutant() {                     # run-mutant FENCE FILE FROM TO RED
+run_mutant() {                     # run_mutant FENCE FILE FROM TO RED
     fence=$1
     file=$2
     from=$3
@@ -73,7 +73,7 @@ run-mutant() {                     # run-mutant FENCE FILE FROM TO RED
     cp "$tmp/pristine/$file" "$copy/$file"
 }
 
-copy-tree
+copy_tree
 mkdir -p "$tmp/pristine"
 pristine_files=$(grep -v '^#' "$mutants" | cut -d'|' -f2 | LC_ALL=C sort -u)
 for file in $pristine_files; do
@@ -85,8 +85,8 @@ printf 'copy of the tree: %s\n\n' "$copy"
 while IFS='|' read -r fence file from to red; do
     case $fence in ''|'#'*) continue ;; esac
     case "${1:-}" in
-        ""|all) run-mutant "$fence" "$file" "$from" "$to" "$red" ;;
-        *) if [ "$1" = "$fence" ]; then run-mutant "$fence" "$file" "$from" "$to" "$red"; fi ;;
+        ""|all) run_mutant "$fence" "$file" "$from" "$to" "$red" ;;
+        *) if [ "$1" = "$fence" ]; then run_mutant "$fence" "$file" "$from" "$to" "$red"; fi ;;
     esac
 done < "$mutants"
 
