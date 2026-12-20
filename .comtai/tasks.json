@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "next_id": 22,
+  "next_id": 23,
   "tasks": [
     {
       "id": 1,
@@ -251,6 +251,21 @@
       },
       "created": "2026-12-20T16:07:07.451611728Z",
       "updated": "2026-12-20T16:24:58.471446896Z"
+    },
+    {
+      "id": 22,
+      "title": "Keep e2e prune tests from pruning the host",
+      "state": "done",
+      "branch": "main",
+      "location": {
+        "file": "test/run.sh",
+        "line": 275
+      },
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-20T16:47:09.003391695Z",
+      "updated": "2026-12-20T16:50:34.305902559Z"
     }
   ]
 }

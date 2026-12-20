@@ -37,7 +37,12 @@ reset_home() {
 reset_backends() {
     rm -rf "$cfg/backends"
     mkdir -p "$cfg/backends"
-    cp "$root"/backends/*.lisp "$cfg/backends/"
+    # Only the templates these sections use. The package-manager backends have
+    # :list, and --prune asks every loaded listable backend, so copying them
+    # here would make the test prune the machine running it.
+    for kind in dir file symlink pipe; do
+        cp "$root/backends/$kind.lisp" "$cfg/backends/"
+    done
     cp "$root"/backends/pipe.sh "$cfg/backends/pipe.sh"
     cat > "$cfg/backends/mark.lisp" <<'LISP'
 (defbackend mark
@@ -267,7 +272,7 @@ cat > "$cfg/config.lisp" <<'LISP'
 LISP
 run sync
 expect_file "prune does not remove anything without --prune" "$home/pool/beta"
-run sync --prune
+run sync --prune --backend-dir "$cfg/backends"
 expect_code "sync --prune succeeds" 0
 expect_file "prune kept the declared item" "$home/pool/alpha"
 expect_no_file "prune removed the undeclared item" "$home/pool/beta"
@@ -354,6 +359,7 @@ section
 # apt/pacman/brew hand the group to xargs in chunks: one argument list big
 # enough to fail execve would fail the whole batch into per-statement checks.
 
+cp "$root/backends/apt.lisp" "$cfg/backends/"
 fakebin=$home/fakebin
 mkdir -p "$fakebin"
 cat > "$fakebin/dpkg-query" <<'SH'
@@ -761,7 +767,7 @@ run emit sh
 expect_in   "emit refuses to pretend a Lisp backend has a shell form" "has no shell form"
 
 : > "$home/notes/gamma"
-run sync --prune
+run sync --prune --backend-dir "$cfg/backends"
 expect_code "a Lisp backend can be pruned" 0
 expect_no_file "and prune removed what the list said was there" "$home/notes/gamma"
 expect_file "and kept what the config declares" "$home/notes/alpha"
@@ -1277,7 +1283,7 @@ LISP
 mkdir -p "$home/pool" && : > "$home/pool/keep" && : > "$home/pool/gone"
 printf '(noisy "keep")\n' > "$cfg/config.lisp"
 
-run sync --prune
+run sync --prune --backend-dir "$cfg/backends"
 expect_code   "prune runs" 0
 expect_not_in "a warning on stderr is not treated as an item" "noisy: warning"
 expect_no_file "and the item that really is gone is removed" "$home/pool/gone"
