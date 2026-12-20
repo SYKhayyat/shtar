@@ -20,6 +20,7 @@ mkdir -p "$cfg/backends"
 SHTAR_DIR=$cfg
 export SHTAR_DIR
 unset XDG_CONFIG_HOME XDG_STATE_HOME   # the record must land in the throwaway HOME
+export XDG_CACHE_HOME=$tmp/cache      # compile once, not once per section
 
 . "$root/test/lib.sh"
 
@@ -1219,7 +1220,9 @@ cat > "$cfg/config.lisp" <<'LISP'
 (absent (mark "ten"))
 LISP
 
-run emit sh
+out=$("$SHTAR" emit sh 2>/dev/null)
+code=$?
+expect_code "emit sh exits 0" 0
 printf '%s\n' "$out" > "$home/emitted.sh"
 if sh -n "$home/emitted.sh" 2>/dev/null; then
     ok "emit sh is valid shell"
