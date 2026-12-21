@@ -227,7 +227,7 @@ jobs:
           # not report success just because the files landed.
           mkdir -p broken unpack
           tar -xzf shtar-linux-x86_64.tar.gz -C unpack --strip-components=1
-          printf '#!/bin/sh\nexit 1\n' > unpack/libexec/shtar-core
+          printf "#!/bin/sh\nexit 1\n" > unpack/libexec/shtar-core
           chmod 755 unpack/libexec/shtar-core
           tar -czf broken/shtar-linux-x86_64.tar.gz -C unpack .
           ( cd broken && sha256sum shtar-linux-x86_64.tar.gz > SHA256SUMS )
