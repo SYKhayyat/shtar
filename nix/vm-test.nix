@@ -15,7 +15,8 @@ let
     exec > /tmp/xchg/run.log 2>&1
     set -u
     export PATH="${pkgs.lib.makeBinPath tools}"
-    echo "VM: BOOTED $(uname -sr)"
+    echo "VM: BOOTED"
+    echo "VM: KERNEL $(uname -sr)"
 
     cp -r /tmp/xchg/src /root/src
     cd /root/src
