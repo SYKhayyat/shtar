@@ -22,3 +22,10 @@
             unless (zerop (length trimmed))
               do (push trimmed out)))
     (nreverse out)))
+
+(defun brief (condition)
+  "CONDITION as one line, with no printed object inside: an error message is
+read by a person, not by the debugger."
+  (let* ((line (first-line (princ-to-string condition)))
+         (cut (search "#<" line)))
+    (string-right-trim " :,;(" (if cut (subseq line 0 cut) line))))

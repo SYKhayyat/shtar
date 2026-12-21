@@ -9,9 +9,14 @@
     (princ #\" out)))
 
 (defun write-json-char (out char)
-  (case char
-    (#\" (princ "\\\"" out))
-    (#\\ (princ "\\\\" out))
-    (#\Newline (princ "\\n" out))
-    (#\Tab (princ "\\t" out))
-    (t (princ char out))))
+  "CHAR as JSON, escaped when it must be."
+  (let ((escape (json-escape char)))
+    (cond (escape (princ escape out))
+          ((< (char-code char) 32) (format out "\\u~4,'0x" (char-code char)))
+          (t (princ char out)))))
+
+(defun json-escape (char)
+  "The short escape for CHAR, or NIL when it needs none of those."
+  (cdr (assoc char '((#\" . "\\\"") (#\\ . "\\\\") (#\Newline . "\\n")
+                     (#\Return . "\\r") (#\Tab . "\\t")
+                     (#\Backspace . "\\b") (#\Page . "\\f")))))

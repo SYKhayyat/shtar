@@ -8,11 +8,15 @@
 (in-package :shtar.process)
 
 (defun spawn (command out stderr &key wait)
-  "Start COMMAND. stdout goes to OUT, stderr to STDERR, where NIL discards."
-  (sb-ext:run-program *shell* (list "-c" (format nil "{ ~a ; }" command))
-                      :output out :error stderr :wait wait
-                      :search #+win32 t #-win32 nil
-                      :environment (environment)))
+  "Start COMMAND. stdout goes to OUT, stderr to STDERR, where NIL discards.
+A command the operating system will not start is a run error, never a crash."
+  (handler-case
+      (sb-ext:run-program *shell* (list "-c" (format nil "{ ~a ; }" command))
+                          :output out :error stderr :wait wait
+                          :search #+win32 t #-win32 nil
+                          :environment (environment))
+    (error (condition)
+      (fail 'run-error "cannot start ~a: ~a" *shell* condition))))
 
 (defun run-sh (command &key stdout-only)
   "Run COMMAND. Values: its output, and its exit code."

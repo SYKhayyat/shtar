@@ -29,12 +29,46 @@
            (edit-sync (statements)))))
 
 (defun drop (backend &rest args)
-  (let* ((line (edit-line backend args))
-         (kept (remove line (edit-lines) :test #'string= :key (lambda (l) (string-trim " " l)))))
-    (cond ((null (config-path)) "drop needs a config file, not standard input")
-          ((= (length kept) (length (edit-lines)))
-           (format nil "no line ~a in ~a (drop matches the line exactly)" line (config-path)))
-          (t (edit-write kept)
-             (edit-sync (remove-if (lambda (s) (and (string-equal (statement-backend s) backend)
-                                                    (equal (mapcar #'arg-string (statement-args s)) args)))
-                                   (statements)))))))
+  (if (null (config-path))
+      "drop needs a config file, not standard input"
+      (drop-from-file backend args)))
+
+(defun drop-from-file (backend args)
+  "Delete the line for BACKEND ARGS and sync: the thing goes in the same run."
+  (let* ((lines (edit-lines))
+         (kept (remove-if (lambda (l) (drop-match-p l backend args)) lines)))
+    (if (= (length kept) (length lines))
+        (drop-missing backend args)
+        (progn (edit-write kept) (edit-sync (drop-statements backend args))))))
+
+(defun drop-match-p (line backend args)
+  "Does LINE declare BACKEND ARGS, written as typed, expanded, or folded to ~?"
+  (let ((text (string-trim " " line))
+        (forms (list args
+                     (mapcar #'arg-string args)
+                     (mapcar #'home-fold args))))
+    (member text (mapcar (lambda (form) (edit-line backend form)) forms)
+            :test #'string=)))
+
+(defun home-fold (arg)
+  "ARG with this machine's home prefix folded back to ~, so a line written
+that way is the same line as the expanded one."
+  (let ((text (arg-string arg))
+        (base (concatenate 'string (home) "/")))
+    (cond ((string= text (home)) "~")
+          ((and (>= (length text) (length base))
+                (string= text base :end1 (length base) :end2 (length base)))
+           (concatenate 'string "~/" (subseq text (length base))))
+          (t text))))
+
+(defun drop-missing (backend args)
+  (format nil "no line ~a in ~a (drop matches the line exactly)"
+          (edit-line backend args) (config-path)))
+
+(defun drop-statements (backend args)
+  "STATEMENTS without the ones BACKEND ARGS names, comparing expanded args."
+  (let ((wanted (mapcar #'arg-string args)))
+    (remove-if (lambda (s)
+                 (and (string-equal (statement-backend s) backend)
+                      (equal (mapcar #'arg-string (statement-args s)) wanted)))
+               (statements))))

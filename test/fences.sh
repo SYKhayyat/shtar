@@ -19,7 +19,7 @@
 # and never red.
 set -u
 
-root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
 SHTAR_SHIPPED=$root
 export SHTAR_SHIPPED
 tmp=$(mktemp -d)
@@ -424,7 +424,13 @@ LISP
                 write_config "$cfg" <<LISP
 $statement
 LISP
-                chmod a-w "$cfg"
+                if [ "$(id -u)" = 0 ]; then
+                    # root writes through a chmod a-w directory: give the
+                    # backend a regular file where its own directory belongs.
+                    : > "$cfg/pipe"
+                else
+                    chmod a-w "$cfg"
+                fi
                 on "$home" sync --dir "$cfg" ;;
             *) bad "$kind: the table row says how it fails ('$failmode')"; continue ;;
         esac
@@ -554,10 +560,10 @@ EOF
     write_config "$cfg" <<'LISP'
 (defbackend par
   :parallel t
-  :check  "test -f \"$HOME/par/{1}\""
+  :check  "test -f \"$HOME/par/\"{1}"
   :list   "ls \"$HOME/par\" 2>/dev/null"
-  :revert "rm -f \"$HOME/par/{1}\""
-  :apply  "mkdir -p \"$HOME/par\" && : > \"$HOME/par/{1}\"")
+  :revert "rm -f \"$HOME/par/\"{1}"
+  :apply  "mkdir -p \"$HOME/par\" && : > \"$HOME/par/\"{1}")
 (par "keep")
 LISP
     on "$home" sync --prune --dir "$cfg"
@@ -578,10 +584,10 @@ LISP
     write_config "$gcfg" <<'LISP'
 (include "guard")
 (defbackend pool
-  :check  "test -f \"$HOME/pool/{1}\""
+  :check  "test -f \"$HOME/pool/\"{1}"
   :list   "ls \"$HOME/pool\" 2>/dev/null"
-  :revert "rm -f \"$HOME/pool/{1}\""
-  :apply  "mkdir -p \"$HOME/pool\" && : > \"$HOME/pool/{1}\"")
+  :revert "rm -f \"$HOME/pool/\"{1}"
+  :apply  "mkdir -p \"$HOME/pool\" && : > \"$HOME/pool/\"{1}")
 (setf *guard-limit* 1)
 LISP
     on "$ghome" sync --prune --dir "$gcfg"
@@ -837,8 +843,8 @@ EOF
     cfg=$tmp/arity/all-args/cfg
     machine "$home"
     write_config "$cfg" <<'LISP'
-(defbackend allargs :check "test -n \"{}\"")
-(defbackend starargs :check "test -n \"{*}\"")
+(defbackend allargs :check "true {}")
+(defbackend starargs :check "true {*}")
 (allargs "a" "b")
 (starargs "c" "d")
 LISP
@@ -1174,7 +1180,7 @@ LISP
     on "$home" sync --dir "$cfg"
     expect_code ":when: a skipped statement is not a failure" 0
     expect_in   ":when: and the run says why" "skipped: :when said not here"
-    expect_in   ":when: and it is not counted as changed" "nothing to do"
+    expect_in   ":when: and it is not counted as changed" "1 skipped"
     if [ -s "$home/.stub/log" ]; then
         bad ":when: and nothing runs for it"
         tail -3 "$home/.stub/log"
@@ -1401,7 +1407,7 @@ LISP
         if [ "$together" = yes ]; then
             attribute=':parallel t'
         else
-            attribute=':ignoreme nil'
+            attribute=''
         fi
         write_config "$cfg" <<LISP
 (defun note (line)
@@ -1457,8 +1463,8 @@ LISP
 
     # Every key a backend can set is either driven here or named as a gap.
     for key in $declared; do
-        case " when retry on-failure timeout after parallel list-complete " in *" $key "*) continue ;; esac
-        case " name check apply revert list check-many run lock lisp " in *" $key "*) continue ;; esac
+        case "$key" in when|retry|on-failure|timeout|after|parallel|list-complete) continue ;; esac
+        case "$key" in name|check|apply|revert|list|check-many|run|lock|lisp) continue ;; esac
         gap "the backend key :$key has no scenario in this fence"
     done
 }

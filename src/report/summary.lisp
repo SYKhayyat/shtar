@@ -3,7 +3,7 @@
 (defparameter *summary-states*
   '(("ok" . :ok) ("missing" . :missing) ("changed" . :changed)
     ("removed" . :pruned) ("drift" . :drift)
-    ("to remove" . :orphan) ("forgotten" . :forgotten)
+    ("to remove" . :orphan) ("forgotten" . :forgotten) ("skipped" . :skipped)
     ("unknown" . :unknown) ("failed" . :failed)))
 
 (defun summary-line (results &key (stream *standard-output*))

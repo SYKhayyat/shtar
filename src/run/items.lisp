@@ -21,7 +21,22 @@ the list; a command backend returns lines of text."
       (sb-ext:with-timeout seconds (funcall function :list nil))
       (funcall function :list nil)))
 (defun command-items (backend)
+  "Items from a command backend's :list. A manager this machine does not have is
+silence; a manager that is here and failed is a failure, not an empty list."
   (let ((command (command-for backend :list nil)))
     (when command
       (multiple-value-bind (output code) (run-sh command :stdout-only t)
-        (when (succeeded code) (lines output))))))
+        (cond ((succeeded code) (lines output))
+              ((list-manager-absent-p backend command) nil)
+              (t (fail 'run-error "backend ~s :list failed (exit ~a)~@[ -- ~a~]"
+                       (backend-name backend) code (first-line output))))))))
+
+(defun list-manager-absent-p (backend command)
+  "Is the program this :list names gone at both ends -- list and check?"
+  (and (missing command)
+       (missing-template-p backend)))
+
+(defun missing-template-p (backend)
+  "Is the program of BACKEND's own check template not on this machine?"
+  (let ((template (or (backend-run backend) (backend-check backend))))
+    (and template (missing template))))

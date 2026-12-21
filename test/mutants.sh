@@ -17,7 +17,7 @@
 # build tests the build, not the fence.
 set -u
 
-root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 copy=$tmp/repo
@@ -57,7 +57,19 @@ run_mutant() {                     # run_mutant FENCE FILE FROM TO RED
         return
     fi
     out=$tmp/mutant.log
-    ( cd "$copy" && sh test/run.sh "$fence" ) > "$out" 2>&1
+    case $fence in
+        hostile|quoting|usage|roundtrip|modules|fuzz|installed|harness-mutation)
+            # The new gates run against a saved image; build it from the
+            # mutated tree once, so a mutant pays one compile, not one per call.
+            if ! ( cd "$copy" && make -s image ) > "$tmp/build.log" 2>&1; then
+                printf 'BROKEN   %-16s %s: the mutant does not compile\n' "$fence" "$file"
+                cp "$tmp/pristine/$file" "$copy/$file"
+                return
+            fi
+            ( cd "$copy" && SHTAR='' sh "test/$fence.sh" ) > "$out" 2>&1 ;;
+        *)
+            ( cd "$copy" && sh test/run.sh "$fence" ) > "$out" 2>&1 ;;
+    esac
     if grep -qF -- "building a saved image of this tree: FAILED" "$out"; then
         printf 'BROKEN   %-16s %s: the mutant does not compile\n' "$fence" "$file"
         cp "$tmp/pristine/$file" "$copy/$file"

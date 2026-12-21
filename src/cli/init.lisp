@@ -7,11 +7,11 @@
 ;;;; reading: check probes, sync converges, emit prints.
 
 ;; A backend is data: the command to run for each action. {1} is the first
-;; argument, quoted for you, so a path with a space still works.
+;; argument, shell-quoted for you, so a path with a space or a quote still works.
 (defbackend hello
-  :check  \"test -f '{1}'\"
-  :apply  \"mkdir -p \\\"$(dirname '{1}')\\\" && printf 'hello\\\\n' > '{1}'\"
-  :revert \"rm -f '{1}'\")
+  :check  \"test -f {1}\"
+  :apply  \"mkdir -p \\\"$(dirname {1})\\\" && printf 'hello\\\\n' > {1}\"
+  :revert \"rm -f {1}\")
 
 ;; One line per thing this machine shall have. ~ is your home directory.
 (hello \"~/.local/share/shtar/demo/hello.txt\")

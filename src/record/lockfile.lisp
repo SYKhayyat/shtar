@@ -15,9 +15,21 @@
   (if (not (recording-p))
       (funcall function)
       (let ((path (format nil "~a.lock" (namestring *record-path*))))
-        (ensure-directories-exist path)
-        #-win32 (hold-with-flock path function)
-        #+win32 (hold-on-windows path function))))
+        (handler-case (hold-record path function)
+          (shtar-error (condition) (error condition))
+          (error (condition) (record-refused condition))))))
+
+(defun hold-record (path function)
+  "Acquire the lock at PATH, then run FUNCTION with it held."
+  (ensure-directories-exist path)
+  #-win32 (hold-with-flock path function)
+  #+win32 (hold-on-windows path function))
+
+(defun record-refused (condition)
+  "The record directory or file would not take a write: the machine refused."
+  (fail 'run-error
+        "cannot write the record at ~a (~a). Make its directory writable, or run with --no-record."
+        *record-path* condition))
 
 #-win32
 (defun flock (file-descriptor operation)

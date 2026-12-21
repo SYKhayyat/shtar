@@ -18,6 +18,8 @@ only *record* what was asked for, so evaluating a file never touches the machine
           here (reverse (cons here *include-stack*)))))
 
 (defun eval-file-text (text here)
+  (when (too-deep-p text)
+    (fail 'config-error "~a: forms nest deeper than ~a parentheses" here *max-depth*))
   (with-input-from-string (in text)
     (let ((site-at (line-tracker text here)))
       (loop for position = (file-position in)
@@ -32,4 +34,4 @@ only *record* what was asked for, so evaluating a file never touches the machine
         (*read-eval* t))
     (handler-case (read in nil :eof)
       (error (condition)
-        (fail 'config-error "cannot read a form here: ~a" condition)))))
+        (fail 'config-error "cannot read a form here: ~a" (shtar.text:brief condition))))))

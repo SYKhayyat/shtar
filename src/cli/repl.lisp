@@ -31,14 +31,24 @@
           ((zerop (length (string-trim '(#\Space #\Tab #\Return) line))) (repl-form))
           (t (read-complete line)))))
 (defun read-complete (text)
+  "The form TEXT holds, reading more lines while its parentheses are open.
+End of input inside an open form drops the form and ends the session cleanly."
   (handler-case (read-text text)
-    (end-of-file () (read-complete (more-text text)))))
+    (end-of-file () (read-more text))))
+(defun read-more (text)
+  "Ask for another line of the open form, or give up at end of input."
+  (let ((more (more-text text)))
+    (if more (read-complete more) (drop-open-form))))
+(defun drop-open-form ()
+  (repl-say "end of input while reading a form; the form was dropped")
+  nil)
 (defun more-text (text)
+  "TEXT plus one more line, or NIL at end of input."
   (format t "~&... ")
   (finish-output)
   (let ((line (read-line *standard-input* nil :eof)))
     (if (eq line :eof)
-        (error 'end-of-file)
+        nil
         (concatenate 'string text (string #\Newline) line))))
 (defun read-text (text)
   (with-input-from-string (in text)

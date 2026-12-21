@@ -1,0 +1,230 @@
+#!/bin/sh
+# hostile.sh -- the contract holds when the input is trying to break it.
+#
+# Every run below must end in one of the documented exit codes (0, 1, 2, 3,
+# 130) with no interpreter backtrace in its output, whatever the config, the
+# record or the command line says. This is the gate for the failure mode no
+# feature fence was written to see: an error escaping its boundary.
+set -u
+
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
+tmp=$(mktemp -d)
+trap 'chmod -R u+rwX "$tmp" 2>/dev/null; rm -rf "$tmp"' EXIT
+
+mkdir -p "$tmp/bin"
+if [ -n "${SHTAR:-}" ]; then
+    printf '#!/bin/sh\nexec "%s" "$@"\n' "$SHTAR" > "$tmp/bin/shtar"
+elif [ -x "$root/shtar-core" ]; then
+    export SHTAR_SHIPPED=$root
+    printf '#!/bin/sh\nexec "%s" --end-runtime-options "$@"\n' "$root/shtar-core" > "$tmp/bin/shtar"
+else
+    printf '#!/bin/sh\nexec "%s" "$@"\n' "$root/shtar" > "$tmp/bin/shtar"
+fi
+chmod 755 "$tmp/bin/shtar"
+shtar=$tmp/bin/shtar
+
+PASS=0
+FAIL=0
+ok()  { PASS=$((PASS + 1)); printf 'ok   %s\n' "$1"; }
+bad() { FAIL=$((FAIL + 1)); printf 'FAIL %s\n' "$1"; }
+
+cfg=$tmp/cfg
+mkdir -p "$cfg"
+unset XDG_CONFIG_HOME XDG_STATE_HOME
+export XDG_CACHE_HOME=$tmp/cache
+
+use_home() {
+    export HOME=$tmp/home-$1
+    mkdir -p "$HOME"
+}
+
+# A crash has a shape: SBCL's debugger, an unhandled condition, a printed object.
+crash_in() {
+    grep -qE 'Unhandled |Backtrace for|invoke-debugger|#<|Control stack guard page|not of type|invalid number of arguments|malformed property list|<error:|caught ERROR' "$1"
+}
+
+# invariant LABEL EXITS -- COMMAND... : exits in EXITS, output has no crash.
+invariant() {
+    label=$1; exits=$2; shift 2
+    out=$tmp/out
+    "$@" > "$out" 2>&1
+    code=$?
+    hit=no
+    for e in $exits; do [ "$code" = "$e" ] && hit=yes; done
+    if [ "$hit" != yes ]; then
+        bad "$label (exit $code, wanted $exits)"; sed -n '1,4p' "$out"; return
+    fi
+    if crash_in "$out"; then
+        bad "$label (a crash or backtrace reached the output)"; sed -n '1,6p' "$out"; return
+    fi
+    ok "$label"
+}
+
+expect_in() { # label needle file
+    if grep -qF -- "$2" "$1"; then ok "$3"; else bad "$3 (no '$2')"; sed -n '1,4p' "$1"; fi
+}
+
+# ---- the command line ------------------------------------------------------
+use_home cli
+printf '(dir "~/d")\n' > "$cfg/config.lisp"
+printf '(dir "~/d")\n' > "$tmp/run.lisp"
+invariant "a config path containing run.lisp is not stripped" 1 \
+    "$shtar" check --dir "$cfg" --config "$tmp/run.lisp"
+cp "$cfg/config.lisp" "$cfg/args.lisp"
+printf '(defun echoargs (&rest a) (format nil "~s" a))\n' >> "$cfg/args.lisp"
+"$shtar" echoargs hello run.lisp world --dir "$cfg" --config "$cfg/args.lisp" > "$tmp/args.out" 2>&1
+if grep -qF '"run.lisp"' "$tmp/args.out"; then ok "a user function keeps an argument containing run.lisp"; else bad "a user function keeps an argument containing run.lisp"; cat "$tmp/args.out"; fi
+invariant "extra word on check is refused" 2 "$shtar" check --dir "$cfg" extra
+invariant "foreign --prune on check is refused" 2 "$shtar" check --dir "$cfg" --prune
+invariant "foreign --all on sync is refused" 2 "$shtar" sync --dir "$cfg" --all
+invariant "--config with no value" 2 "$shtar" check --dir "$cfg" --config
+invariant "--dir with no value" 2 "$shtar" check --dir
+invariant "--backend-dir with no value" 2 "$shtar" check --backend-dir
+invariant "--lib-dir with no value" 2 "$shtar" check --lib-dir
+invariant "--record with no value" 2 "$shtar" check --record
+invariant "unknown option" 2 "$shtar" check --nope --dir "$cfg"
+invariant "--config=path form" 2 "$shtar" check --config="$cfg/config.lisp"
+invariant "-h is not a verb" 2 "$shtar" -h
+invariant "describe without a name" 2 "$shtar" describe
+invariant "emit with two formats" 2 "$shtar" emit sh sexp --dir "$cfg"
+invariant "completion ui" 2 "$shtar" completion fish
+invariant "help with two names" 2 "$shtar" help check sync
+invariant "forget --gone with a backend" 2 "$shtar" forget --gone apt
+invariant "forget --config with a backend" 2 "$shtar" forget --config "$tmp/x.lisp" apt
+
+# ---- config files ----------------------------------------------------------
+use_home config
+invariant "missing config" 2 "$shtar" check --dir "$cfg" --config "$tmp/nope.lisp"
+invariant "config is a directory" 2 "$shtar" check --dir "$cfg" --config "$cfg"
+printf ';; caf\xe9\n(dir "~/x")\n' > "$tmp/latin.lisp"
+invariant "latin-1 config bytes do not crash" "1 2" "$shtar" check --dir "$cfg" --config "$tmp/latin.lisp"
+printf '(\n' > "$tmp/unbalanced.lisp"
+invariant "unbalanced config" 2 "$shtar" check --dir "$cfg" --config "$tmp/unbalanced.lisp"
+awk 'BEGIN{s="";for(i=0;i<20000;i++)s=s "(";for(i=0;i<20000;i++)s=s ")";print s}' > "$tmp/deep.lisp"
+invariant "twenty thousand nested parentheses" 2 "$shtar" check --dir "$cfg" --config "$tmp/deep.lisp"
+awk 'BEGIN{s="";for(i=0;i<200000;i++)s=s "y";print "(dir \"" s "\")"}' > "$tmp/huge.lisp"
+invariant "a 200 KB argument" 1 "$shtar" check --dir "$cfg" --config "$tmp/huge.lisp"
+: > "$tmp/empty.lisp"
+invariant "empty config" 0 "$shtar" check --dir "$cfg" --config "$tmp/empty.lisp"
+mkfifo "$tmp/config.fifo"
+( printf '(dir "~/fifo-dir")\n' > "$tmp/config.fifo" ) &
+invariant "config from a FIFO is read" 1 "$shtar" check --dir "$cfg" --config "$tmp/config.fifo"
+if command -v bash >/dev/null 2>&1 && [ -e /dev/fd/0 ]; then
+    invariant "config from process substitution is read" 1 \
+        bash -c '"$1" check --dir "$2" --config <(printf "%s\n" "(dir \"~/ps-dir\")")' sh "$shtar" "$cfg"
+fi
+
+# ---- records ---------------------------------------------------------------
+use_home record
+mkdir -p "$HOME/.local/state/shtar"
+rec=$HOME/.local/state/shtar/record.sexp
+printf '(dir "~/d")\n' > "$cfg/config.lisp"
+printf 'not a list [[[' > "$rec"
+invariant "a garbage record is exit 3" 3 "$shtar" sync --dir "$cfg"
+printf '(:config "/tmp/x/config.lisp" :entries ((:backend "dir" :args "notalist" :owned t) "junk"))\n' > "$rec"
+invariant "a bad record entry is exit 3" 3 "$shtar" check --dir "$cfg"
+printf '(:config "/tmp/x/config.lisp" :entries ((:backend "dir" :args "notalist" :owned t)))\n' > "$rec"
+invariant "a record entry whose args are not a list is exit 3" 3 "$shtar" check --dir "$cfg"
+printf '(nil)\n' > "$rec"
+invariant "a nil record section is exit 3" 3 "$shtar" sync --dir "$cfg"
+printf '(:config "/tmp/x" :entries (#.(progn (with-open-file (o "/tmp/shtar-hostile-pwn" :direction :output :if-exists :supersede) (write-string "p" o)) nil)))\n' > "$rec"
+invariant "a record with #. never evaluates" 3 "$shtar" sync --dir "$cfg"
+if [ -e /tmp/shtar-hostile-pwn ]; then bad "a record with #. never evaluates (the code ran)"; rm -f /tmp/shtar-hostile-pwn; else ok "a record with #. never evaluates"; fi
+awk 'BEGIN{s="(:config \"/x\" :entries (";for(i=0;i<20000;i++)s=s "(";for(i=0;i<20000;i++)s=s ")";print s "))"}' > "$rec"
+invariant "a deeply nested record is exit 3" 3 "$shtar" check --dir "$cfg"
+rm -f "$rec" "$rec.lock" "$rec".*
+if [ "$(id -u)" = 0 ]; then
+    ok "an unwritable record directory is exit 3 (skipped: root writes through 500)"
+else
+    chmod 500 "$HOME/.local/state/shtar"
+    invariant "an unwritable record directory is exit 3" 3 "$shtar" sync --dir "$cfg"
+    chmod 700 "$HOME/.local/state/shtar"
+fi
+rm -f "$rec"; mkdir -p "$rec"
+invariant "a record that is a directory is exit 3" 3 "$shtar" sync --dir "$cfg"
+rmdir "$rec"
+
+# ---- backends and policies -------------------------------------------------
+use_home backend
+mkdir -p "$cfg/backends"
+printf '(defbackend m :timeout "x" :check "false" :apply "true")\n' > "$cfg/backends/m.lisp"
+printf '(m "a")\n' > "$cfg/config.lisp"
+invariant ":timeout of the wrong type is a config error" 2 "$shtar" check --dir "$cfg"
+printf '(defbackend m :retry "x" :check "false" :apply "true")\n' > "$cfg/backends/m.lisp"
+invariant ":retry of the wrong type is a config error" 2 "$shtar" check --dir "$cfg"
+printf '(defbackend m :check 42 :apply "true")\n' > "$cfg/backends/m.lisp"
+invariant ":check of the wrong type is a config error" 2 "$shtar" check --dir "$cfg"
+printf '(defbackend m :check)\n' > "$cfg/backends/m.lisp"
+invariant "a defbackend key with no value is a config error" 2 "$shtar" check --dir "$cfg"
+printf '(defbackend m :aply "true" :check "true")\n' > "$cfg/backends/m.lisp"
+invariant "an unknown defbackend key is a config error" 2 "$shtar" check --dir "$cfg"
+printf '(defbackend w :check "false" :apply "true" :when (lambda (s) (declare (ignore s)) (error "kaboom")))\n(w "x")\n' > "$cfg/backends/m.lisp"
+printf '(w "x")\n' > "$cfg/config.lisp"
+invariant "a signalling :when is a statement failure" 1 "$shtar" check --dir "$cfg"
+if grep -qF 'backend "w": :when function signalled' "$tmp/out"; then ok "and the message names the backend and :when"; else bad "and the message names the backend and :when"; sed -n '1,3p' "$tmp/out"; fi
+printf '(defbackend w :check "false" :apply "true" :when (lambda (s) (declare (ignore s)) (sb-ext:with-timeout 0.01 (sleep 1))))\n' > "$cfg/backends/m.lisp"
+invariant "a non-error condition escaping a :when is a statement failure" 1 "$shtar" check --dir "$cfg"
+printf '(defbackend f :check "false" :apply "false" :on-failure (lambda (s r) (declare (ignore s r)) (error "olive")))\n(f "x")\n' > "$cfg/backends/m.lisp"
+printf '(f "x")\n' > "$cfg/config.lisp"
+invariant "a signalling :on-failure is a statement failure" 1 "$shtar" sync --dir "$cfg"
+if grep -qF 'backend "f": :on-failure function signalled' "$tmp/out"; then ok "and the message names the backend and :on-failure"; else bad "and the message names the backend and :on-failure"; sed -n '1,3p' "$tmp/out"; fi
+printf '(defbackend l :lisp (lambda (action args) (declare (ignore action args)) (error "boom")))\n(l "x")\n' > "$cfg/backends/m.lisp"
+printf '(l "x")\n' > "$cfg/config.lisp"
+invariant "a signalling :lisp backend is a statement failure" 1 "$shtar" check --dir "$cfg"
+
+# ---- prune reports a broken :list -----------------------------------------
+use_home prune
+mkdir -p "$HOME/toys"
+: > "$HOME/toys/stray"
+cat > "$cfg/backends/toy.lisp" <<'LISP'
+(defbackend toy
+  :check "test -f \"$HOME/toys/\"{1}"
+  :apply "mkdir -p \"$HOME/toys\" && : > \"$HOME/toys/\"{1}"
+  :revert "rm -f \"$HOME/toys/\"{1}"
+  :list "exit 3")
+LISP
+printf '(toy "keep")\n' > "$cfg/config.lisp"
+out=$tmp/out
+"$shtar" sync --prune --dir "$cfg" --backend-dir "$cfg/backends" > "$out" 2>&1
+code=$?
+if [ "$code" = 1 ] && grep -qF '[FAIL] toy' "$out" && [ -f "$HOME/toys/stray" ]; then
+    ok "a failing :list during --prune is reported, not swallowed"
+else
+    bad "a failing :list during --prune is reported, not swallowed (exit $code)"
+    sed -n '1,6p' "$out"
+fi
+
+# ---- the repl --------------------------------------------------------------
+use_home repl
+printf '(dir "~/x")\n' > "$cfg/config.lisp"
+out=$tmp/out
+printf '(dir "~/x"\n' | "$shtar" repl --dir "$cfg" > "$out" 2>&1
+if crash_in "$out"; then bad "repl EOF inside a form is clean (backtrace in the output)"; sed -n '1,6p' "$out"; else ok "repl EOF inside a form is clean"; fi
+
+# ---- a HOME that is hard to quote -----------------------------------------
+use_home "h o'me"
+invariant "a HOME with a space and a quote still works" 0 "$shtar" sync --dir "$cfg"
+if [ -d "$HOME/x" ]; then ok "and the directory landed where it was asked"; else bad "and the directory landed where it was asked"; fi
+
+# ---- json-string escapes control characters --------------------------------
+cat > "$tmp/json.lisp" <<'LISP'
+(defrenderer j (statements)
+  (with-output-to-string (out)
+    (dolist (s statements)
+      (format out "~a~%" (json-string (car (statement-args s)))))))
+(dir (concatenate 'string "~/a" (string (code-char 13)) (string (code-char 1)) (string (code-char 11)) "b"))
+LISP
+"$shtar" emit j --dir "$cfg" --config "$tmp/json.lisp" > "$tmp/out.json" 2>&1
+if LC_ALL=C grep -q "$(printf '\r')" "$tmp/out.json" || LC_ALL=C grep -q "$(printf '\001')" "$tmp/out.json" || LC_ALL=C grep -q "$(printf '\013')" "$tmp/out.json"; then
+    bad "json-string escapes control characters (a raw control byte is in the output)"
+else
+    ok "json-string escapes control characters"
+fi
+if grep -qiF '\u0001' "$tmp/out.json" && grep -qiF '\u000b' "$tmp/out.json" && grep -qF '\r' "$tmp/out.json"; then
+    ok "and the escapes are the JSON ones"
+else
+    bad "and the escapes are the JSON ones"; cat -v "$tmp/out.json"
+fi
+
+printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
+[ "$FAIL" -eq 0 ]

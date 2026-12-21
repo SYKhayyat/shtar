@@ -41,8 +41,8 @@ url=${SHTAR_URL:-}
 
 while [ $# -gt 0 ]; do
   case $1 in
-    --prefix) prefix=$2; shift 2 ;;
-    --version) version=$2; shift 2 ;;
+    --prefix) [ $# -ge 2 ] || die "--prefix needs a directory"; prefix=$2; shift 2 ;;
+    --version) [ $# -ge 2 ] || die "--version needs a release tag"; version=$2; shift 2 ;;
     --help) usage; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac

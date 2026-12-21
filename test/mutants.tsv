@@ -42,3 +42,18 @@ prune|src/engine/prune.lisp|(loop for name in (backend-names)|(loop for name in 
 prune|src/engine/prune.lisp|(if (backend-parallel backend)|(if nil|an undeclared item is named in a skip line
 kinds-script|src/render/builtins.lisp|(write-env out)|nil|pipe: the script runs clean under a caller's set -e
 verbs|src/cli/user-commands.lisp|(unless (or (string= file "-") (probe-file file))|(unless nil|an unknown word with no config is refused
+quoting|src/text/expand.lisp|(if raw value (sh-quote value))|(if raw value value)|FAIL sync with hostile arguments makes exactly what was asked
+quoting|src/render/guarded.lisp|(or (< (char-code char) 32) (= (char-code char) 127))|nil|FAIL the emitted script under sh runs and injects nothing
+hostile|src/engine/phases.lisp|(serious-condition (condition)|(shtar-error (condition)|FAIL a non-error condition escaping a :when is a statement failure
+hostile|src/record/read.lisp|(string-list-p (getf entry :args))|t|FAIL a record entry whose args are not a list is exit 3
+hostile|src/record/lockfile.lisp|(error (condition) (record-refused condition))|(error (condition) (error condition))|FAIL an unwritable record directory is exit 3
+hostile|src/reader/slurp.lisp|(let ((buffer (make-string 4096)))|(let ((buffer (make-string 0)))|FAIL a config path containing run.lisp is not stripped
+hostile|src/backend/keys.lisp|(and (realp timeout) (not (minusp timeout)))|t|FAIL :timeout of the wrong type is a config error
+hostile|src/cli/parse.lisp|(if (equal (first argv) "--") (rest argv) argv)|(remove-if (lambda (w) (search "run.lisp" w)) argv)|FAIL a config path containing run.lisp is not stripped
+hostile|src/cli/repl.lisp|(if more (read-complete more) (drop-open-form))|(if more (read-complete more) (error (quote end-of-file)))|FAIL repl EOF inside a form is clean
+hostile|src/run/items.lisp|((list-manager-absent-p backend command) nil)|(t nil) ((list-manager-absent-p backend command) nil)|FAIL a failing :list during --prune is reported, not swallowed
+usage|src/report/summary.lisp|("forgotten" . :forgotten) ("skipped" . :skipped)|("forgotten" . :forgotten) ("skipped2" . :skipped)|FAIL the summary counts skipped statements
+hostile|src/reader/depth.lisp|(defparameter *max-depth* 500|(defparameter *max-depth* 20000|FAIL twenty thousand nested parentheses
+hostile|src/text/json.lisp|((< (char-code char) 32) (format out "\\u~4,'0x" (char-code char)))|(nil (format out "\\u~4,'0x" (char-code char)))|FAIL json-string escapes control characters
+modules|lib/edit.lisp|(let ((wanted (mapcar #'arg-string args)))|(let ((wanted args))|FAIL edit drop removes the thing in the same run when written with a tilde
+hostile|src/engine/policy.lisp|(backend-name backend) what condition))))|nil what condition))))|FAIL and the message names the backend and :when

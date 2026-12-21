@@ -1,0 +1,8 @@
+FROM debian:bookworm-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends sbcl make coreutils diffutils \
+      tar gawk curl ca-certificates dash busybox \
+ && useradd -m tester \
+ && rm -rf /var/lib/apt/lists/*
+USER tester
+WORKDIR /home/tester

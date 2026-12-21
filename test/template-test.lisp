@@ -27,28 +27,45 @@
     (shtar.conditions:config-error () (format t "ok   ~a~%" label))))
 
 ;;; ${...} is the shell's, so the shipped apt :list and a ${X:-default} work.
-(is "shell braces are left alone" "dpkg-query -f '${binary:Package}' -W ripgrep"
+(is "shell braces are left alone" "dpkg-query -f '${binary:Package}' -W 'ripgrep'"
     (expand "dpkg-query -f '${binary:Package}' -W {1}" '("ripgrep")))
-(is "a shell default beside a placeholder" "echo ${V:-1.0} x" (expand "echo ${V:-1.0} {1}" '("x")))
+(is "a shell default beside a placeholder" "echo ${V:-1.0} 'x'" (expand "echo ${V:-1.0} {1}" '("x")))
 
-;;; {} and {*}: every argument, in order.
-(is "all arguments" "a x y b" (expand "a {} b" '("x" "y")))
-(is "star is the same as empty braces" "x y" (expand "{*}" '("x" "y")))
+;;; {} and {*}: every argument, in order, each one shell word.
+(is "all arguments" "a 'x' 'y' b" (expand "a {} b" '("x" "y")))
+(is "star is the same as empty braces" "'x' 'y'" (expand "{*}" '("x" "y")))
 (is "no arguments expands to nothing" "[]" (expand "[{}]" '()))
+(is "an argument with a space is one word" "'a b'" (expand "{}" '("a b")))
+(is "an argument with a quote cannot break out" "'a'\\''b'" (expand "{}" '("a'b")))
+(is "an argument with a newline is one word" "'a
+b'" (expand "{}" '("a
+b")))
+(is "an empty argument is an empty word" "''" (expand "{}" '("")))
 
 ;;; {N}: one argument, 1-based.
-(is "positional" "x-y" (expand "{1}-{2}" '("x" "y")))
-(is "positional repeats" "x x" (expand "{1} {1}" '("x" "y")))
+(is "positional" "'x'-'y'" (expand "{1}-{2}" '("x" "y")))
+(is "positional repeats" "'x' 'x'" (expand "{1} {1}" '("x" "y")))
+
+;;; The raw forms are the text itself, for a template that needs it.
+(is "raw all arguments" "x y" (expand "{raw}" '("x" "y")))
+(is "raw star is the same" "x y" (expand "{raw*}" '("x" "y")))
+(is "raw positional" "x-y" (expand "{raw1}-{raw2}" '("x" "y")))
+(is "raw keeps a quote loose" "a'b" (expand "{raw1}" '("a'b")))
+(is "raw past the end is an error"
+    "error"
+    (handler-case (progn (expand "{raw3}" '("a")) "no")
+      (shtar.conditions:config-error () "error")))
 
 ;;; Argument kinds.
-(is "a string is verbatim" "ripgrep" (expand "{}" '("ripgrep")))
-(is "a symbol loses its case" "ripgrep" (expand "{}" '(ripgrep)))
-(is "a number prints" "42" (expand "{}" '(42)))
+(is "a string is quoted" "'ripgrep'" (expand "{}" '("ripgrep")))
+(is "a symbol loses its case" "'ripgrep'" (expand "{}" '(ripgrep)))
+(is "a number prints" "'42'" (expand "{}" '(42)))
 (is "a leading tilde is the home directory"
-    (concatenate 'string (home) "/-x")
+    (concatenate 'string "'" (home) "/-x'")
     (expand "{}" '("~/-x")))
-(is "a bare tilde is the home directory" (home) (expand "{}" '("~")))
-(is "a tilde in the middle is left alone" "a~/b" (expand "{}" '("a~/b")))
+(is "a bare tilde is the home directory" (concatenate 'string "'" (home) "'")
+    (expand "{}" '("~")))
+(is "a tilde in the middle is left alone" "'a~/b'" (expand "{}" '("a~/b")))
 
 ;;; Text that is not a placeholder.
 (is "plain text passes through" "dpkg -s" (expand "dpkg -s" '()))
@@ -90,14 +107,19 @@ c
         #'string< :key #'namestring))
 
 (defun brace-numbers (text)
-  "Every {N} in TEXT, as numbers. {} and {*} and ${X} are not counted."
+  "Every {N} in TEXT, as numbers. {} and {*} and ${X} are not counted.
+A raw form ({raw1}) asks for the same argument."
   (let ((keys '()) (i 0))
     (loop
       (let ((open (position #\{ text :start i)))
         (when (null open) (return (nreverse keys)))
         (let ((close (position #\} text :start (1+ open))))
           (when (null close) (return (nreverse keys)))
-          (let ((key (subseq text (1+ open) close)))
+          (let* ((key (subseq text (1+ open) close))
+                 (key (if (and (>= (length key) 4)
+                               (string= key "raw" :end1 3 :end2 3))
+                          (subseq key 3)
+                          key)))
             (when (and (plusp (length key)) (every #'digit-char-p key))
               (push (parse-integer key) keys)))
           (setf i (1+ close)))))))

@@ -1,7 +1,10 @@
 ;;;; Argument counts for template-only backends.
 (in-package :shtar.backend)
 (defun brace-key (key)
-  "KEY as a positive argument number, or NIL when it is not one."
+  "KEY as a positive argument number, or NIL when it is not one.
+A raw placeholder ({raw1}) asks for the same argument."
+  (when (and (>= (length key) 4) (string= key "raw" :end1 3 :end2 3))
+    (setf key (subseq key 3)))
   (when (and (plusp (length key)) (every #'digit-char-p key))
     (parse-integer key)))
 (defun next-brace (text open)
@@ -11,8 +14,12 @@
   (let ((close (position #\} text :start (1+ open))))
     (when (and close (not (and (plusp open)
                                (char= (char text (1- open)) #\$))))
-      (let ((key (subseq text (1+ open) close)))
-        (if (member key '("" "*") :test #'string=) :any (brace-key key))))))
+      (let* ((key (subseq text (1+ open) close))
+             (body (if (and (>= (length key) 3)
+                            (string= key "raw" :end1 3 :end2 3))
+                       (subseq key 3)
+                       key)))
+        (if (member body '("" "*") :test #'string=) :any (brace-key key))))))
 (defun largest-brace-key (text)
   "The largest {N} in TEXT, ignoring ${X}, or :any for {} / {*}."
   (loop with max = 0 with index = 0

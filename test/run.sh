@@ -3,7 +3,7 @@
 # No root, no network, nothing touched outside $tmp.
 set -u
 
-root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
 
 # A word instead of nothing runs one fence by name, and nothing else. The fences
 # (test/fences.sh) ask the same question of every kind the tool ships; the
@@ -12,7 +12,7 @@ if [ $# -gt 0 ]; then
     exec sh "$root/test/fences.sh" "$@"
 fi
 
-SHTAR=$root/shtar
+SHTAR=${SHTAR:-$root/shtar}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cfg=$tmp/cfg
@@ -47,9 +47,9 @@ reset_backends() {
     cp "$root"/backends/pipe.sh "$cfg/backends/pipe.sh"
     cat > "$cfg/backends/mark.lisp" <<'LISP'
 (defbackend mark
-  :check  "test -f \"$HOME/marks/{1}\""
-  :apply  "mkdir -p \"$HOME/marks\" && echo {1} >> \"$HOME/apply.log\" && : > \"$HOME/marks/{1}\""
-  :revert "rm -f \"$HOME/marks/{1}\"")
+  :check  "test -f \"$HOME/marks/\"{1}"
+  :apply  "mkdir -p \"$HOME/marks\" && echo {1} >> \"$HOME/apply.log\" && : > \"$HOME/marks/\"{1}"
+  :revert "rm -f \"$HOME/marks/\"{1}")
 LISP
 }
 
@@ -83,10 +83,10 @@ LISP
 
 cat > "$cfg/backends/pool.lisp" <<'LISP'
 (defbackend pool
-  :check  "test -f \"$HOME/pool/{1}\""
+  :check  "test -f \"$HOME/pool/\"{1}"
   :list   "ls \"$HOME/pool\" 2>/dev/null"
-  :revert "rm -f \"$HOME/pool/{1}\""
-  :apply  "mkdir -p \"$HOME/pool\" && : > \"$HOME/pool/{1}\"")
+  :revert "rm -f \"$HOME/pool/\"{1}"
+  :apply  "mkdir -p \"$HOME/pool\" && : > \"$HOME/pool/\"{1}")
 LISP
 
 cat > "$cfg/backends/pipe.lisp" <<'LISP'
@@ -259,10 +259,10 @@ section
 
 cat > "$cfg/backends/pool.lisp" <<'LISP'
 (defbackend pool
-  :check  "test -f \"$HOME/pool/{1}\""
+  :check  "test -f \"$HOME/pool/\"{1}"
   :list   "ls \"$HOME/pool\" 2>/dev/null"
-  :revert "rm -f \"$HOME/pool/{1}\""
-  :apply  "mkdir -p \"$HOME/pool\" && : > \"$HOME/pool/{1}\"")
+  :revert "rm -f \"$HOME/pool/\"{1}"
+  :apply  "mkdir -p \"$HOME/pool\" && : > \"$HOME/pool/\"{1}")
 LISP
 
 mkdir -p "$home/pool"
@@ -284,10 +284,10 @@ section
 
 cat > "$cfg/backends/pool.lisp" <<'LISP'
 (defbackend pool
-  :check  "test -f \"$HOME/pool/{1}\""
+  :check  "test -f \"$HOME/pool/\"{1}"
   :list   "ls \"$HOME/pool\" 2>/dev/null"
-  :revert "rm -f \"$HOME/pool/{1}\""
-  :apply  "mkdir -p \"$HOME/pool\" && : > \"$HOME/pool/{1}\"")
+  :revert "rm -f \"$HOME/pool/\"{1}"
+  :apply  "mkdir -p \"$HOME/pool\" && : > \"$HOME/pool/\"{1}")
 LISP
 mkdir -p "$home/pool" && : > "$home/pool/alpha"
 
@@ -332,7 +332,7 @@ cat > "$cfg/backends/many.lisp" <<'LISP'
 (defbackend many
   :check "false"
   :check-many "echo x >> \"$HOME/many.log\"; cat \"$HOME/satisfied\" 2>/dev/null || true"
-  :apply "mkdir -p \"$HOME/many\"; : > \"$HOME/many/{1}\"")
+  :apply "mkdir -p \"$HOME/many\"; : > \"$HOME/many/\"{1}")
 LISP
 cat > "$cfg/backends/many-broken.lisp" <<'LISP'
 (defbackend many-broken
@@ -450,7 +450,7 @@ cat > "$cfg/backends/wide.lisp" <<'LISP'
 (defbackend wide
   :parallel t
   :check "false"
-  :apply ": > \"$HOME/wide-{1}-started\"; n=0; while [ \"$(ls \"$HOME\"/wide-*-started 2>/dev/null | wc -l)\" -lt 2 ] && [ $n -lt 100 ]; do sleep 0.05; n=$((n+1)); done; [ \"$(ls \"$HOME\"/wide-*-started 2>/dev/null | wc -l)\" -ge 2 ]")
+  :apply ": > \"$HOME/wide-\"{1}\"-started\"; n=0; while [ \"$(ls \"$HOME\"/wide-*-started 2>/dev/null | wc -l)\" -lt 2 ] && [ $n -lt 100 ]; do sleep 0.05; n=$((n+1)); done; [ \"$(ls \"$HOME\"/wide-*-started 2>/dev/null | wc -l)\" -ge 2 ]")
 LISP
 printf '(wide "1")\n(wide "2")\n' > "$cfg/config.lisp"
 run sync
@@ -597,8 +597,8 @@ expect_in   "and it reads the results" "0 ok / 1 missing"
 mkdir -p "$tmp/shadow"
 cat > "$tmp/shadow/mark.lisp" <<'LISP'
 (defbackend mark
-  :check  "test -f \"$HOME/shadow/{1}\""
-  :apply  "mkdir -p \"$HOME/shadow\" && : > \"$HOME/shadow/{1}\"")
+  :check  "test -f \"$HOME/shadow/\"{1}"
+  :apply  "mkdir -p \"$HOME/shadow\" && : > \"$HOME/shadow/\"{1}")
 LISP
 run sync --backend-dir "$cfg/backends:$tmp/shadow"
 expect_code "a search path syncs" 0
@@ -675,8 +675,8 @@ section
 
 cat > "$cfg/backends/mk.lisp" <<'LISP'
 (defbackend mk
-  :check "test -f \"$HOME/made/{1}\""
-  :apply "mkdir -p \"$HOME/made\" && : > \"$HOME/made/{1}\"")
+  :check "test -f \"$HOME/made/\"{1}"
+  :apply "mkdir -p \"$HOME/made\" && : > \"$HOME/made/\"{1}")
 LISP
 cat > "$cfg/config.lisp" <<'LISP'
 (mk "a")
@@ -956,10 +956,10 @@ section
 
 cat > "$cfg/backends/ver.lisp" <<'LISP'
 (defbackend ver
-  :check  "test -f \"$HOME/ver/{1}\""
-  :apply  "mkdir -p \"$HOME/ver\" && v=$SHTAR_LOCK && [ -n \"$v\" ] || v=1.0; echo $v > \"$HOME/ver/{1}\""
-  :revert "rm -f \"$HOME/ver/{1}\""
-  :lock   "cat \"$HOME/ver/{1}\"")
+  :check  "test -f \"$HOME/ver/\"{1}"
+  :apply  "mkdir -p \"$HOME/ver\" && v=$SHTAR_LOCK && [ -n \"$v\" ] || v=1.0; echo $v > \"$HOME/ver/\"{1}"
+  :revert "rm -f \"$HOME/ver/\"{1}"
+  :lock   "cat \"$HOME/ver/\"{1}")
 LISP
 cat > "$cfg/backends/fnlock.lisp" <<'LISP'
 (defbackend fnlock
@@ -1046,16 +1046,16 @@ else ok "one writer at a time (skipped: no flock command here)"; fi
 
 cat > "$cfg/backends/base.lisp" <<'LISP'
 (defbackend base
-  :check  "test -f \"$HOME/marks/base-{1}\""
-  :apply  "mkdir -p \"$HOME/marks\" && : > \"$HOME/marks/base-{1}\""
-  :revert "echo base >> \"$HOME/removed.log\" && rm -f \"$HOME/marks/base-{1}\"")
+  :check  "test -f \"$HOME/marks/base-\"{1}"
+  :apply  "mkdir -p \"$HOME/marks\" && : > \"$HOME/marks/base-\"{1}"
+  :revert "echo base >> \"$HOME/removed.log\" && rm -f \"$HOME/marks/base-\"{1}")
 LISP
 cat > "$cfg/backends/onbase.lisp" <<'LISP'
 (defbackend onbase
   :after (base)
-  :check  "test -f \"$HOME/marks/on-{1}\""
-  :apply  "test -f \"$HOME/marks/base-{1}\" && : > \"$HOME/marks/on-{1}\""
-  :revert "echo onbase >> \"$HOME/removed.log\" && rm -f \"$HOME/marks/on-{1}\"")
+  :check  "test -f \"$HOME/marks/on-\"{1}"
+  :apply  "test -f \"$HOME/marks/base-\"{1} && : > \"$HOME/marks/on-\"{1}"
+  :revert "echo onbase >> \"$HOME/removed.log\" && rm -f \"$HOME/marks/on-\"{1}")
 LISP
 printf '(base "x")\n(onbase "x")\n' > "$cfg/config.lisp"
 run sync
@@ -1279,9 +1279,9 @@ section
 
 cat > "$cfg/backends/noisy.lisp" <<'LISP'
 (defbackend noisy
-  :check  "test -f \"$HOME/pool/{1}\""
+  :check  "test -f \"$HOME/pool/\"{1}"
   :list   "echo 'noisy: warning: something odd' >&2; ls \"$HOME/pool\" 2>/dev/null"
-  :revert "rm -f \"$HOME/pool/{1}\"")
+  :revert "rm -f \"$HOME/pool/\"{1}")
 LISP
 mkdir -p "$home/pool" && : > "$home/pool/keep" && : > "$home/pool/gone"
 printf '(noisy "keep")\n' > "$cfg/config.lisp"

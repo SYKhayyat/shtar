@@ -27,9 +27,22 @@ REVERSE runs the layers last first: taking things out goes the other way from
 putting them in, so a cargo package goes before the toolchain it needs."
   (let ((collected '()))
     (dolist (layer (ordered-layers (layers-of statements) reverse))
-      (dolist (per-group (over-groups layer worker))
+      (dolist (per-group (over-groups layer (lambda (group) (guarded-group group worker))))
         (setf collected (append collected per-group))))
     (mapcar #'cdr (stable-sort collected #'< :key #'car))))
+
+(defun guarded-group (group worker)
+  "Run WORKER on GROUP; a mistake in it fails that group's statements, not the run."
+  (handler-case (funcall worker group)
+    (serious-condition (condition)
+      (failed-pairs (cdr group) condition))))
+
+(defun failed-pairs (pairs condition)
+  "One failed result per (INDEX . STATEMENT) in PAIRS, naming CONDITION."
+  (mapcar (lambda (pair)
+            (cons (car pair)
+                  (make-result (cdr pair) :failed (princ-to-string condition))))
+          pairs))
 
 (defun ordered-layers (layers reverse)
   (if reverse (reverse layers) layers))

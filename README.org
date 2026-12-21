@@ -216,8 +216,11 @@ binary, or a wrapper around curl plugs in with no API to learn.
 | `:lock`       | what a statement resolved to: a template, a function of the args, or `t` (ask `:run` / `:lisp`) |
 
 Placeholders in templates: `{}` or `{*}` is every argument, `{1}` `{2}` are
-positions. A leading `~` in an argument becomes `$HOME`. Quote paths in the
-template (`'{2}'`) -- arguments are substituted verbatim.
+positions. A leading `~` in an argument becomes `$HOME`. Every placeholder is
+shell-quoted for you -- one argument is one shell word, whatever it contains,
+so write `mkdir -p {1}` and never add quotes of your own. When a template needs
+the text itself rather than a quoted word, `{raw}`, `{raw*}` and `{raw1}` are
+substituted verbatim (the old behaviour).
 
 **A backend may answer a group in one call.** `check` asks each backend once for
 everything it can settle, when the backend offers a way: `:check-many` is a
@@ -486,9 +489,11 @@ the whole point, `sexp` because it must be readable by this same program again.
 Everything else -- json, yaml, markdown, a Dockerfile -- is an entry in your file.
 `json-string` is provided because escaping by hand is a silent-corruption bug.
 
-`emit sexp` is the general case: its output is valid config, so it reads back in
-unchanged (there is a test that does exactly that), and `shtar emit sexp |
-your-tool` is the escape hatch for every format nobody has written yet.
+`emit sexp` is the general case: its output is valid config, so wherever the
+same backends are loaded it reads back in unchanged (there is a test that does
+exactly that), and `shtar emit sexp | your-tool` is the escape hatch for every
+format nobody has written yet. Backends the config defines inline are not
+carried into the output -- the backend files must be there when it is read.
 
 * Policies and hooks
 
@@ -513,7 +518,7 @@ deciding:
 #+end_src
 
 A skipped statement prints `[skip]` with the reason -- never a failure, never
-silence.
+silence, and the summary line counts it.
 
 Hooks are *notices*, and their return value is ignored, which is why they are a
 separate mechanism from a policy:
@@ -631,7 +636,7 @@ does.
 
 #+begin_src sh
 ./shtar check --dir . --config example/config.lisp   # development, via sbcl
-make test                                            # unit, e2e, fences, shape, doc, budget
+make test                                            # every gate below, and the hostile ones
 make fences                                          # every kind, over a computed population
 sh test/run.sh kinds-idempotent                      # one fence, alone
 sh test/run.sh list                                  # which fences there are
@@ -641,9 +646,23 @@ make doc                                             # doc/reference.org, from t
 make install                                         # image + backends under $PREFIX
 make image                                           # ./shtar-core, no ASDF at startup
 ./shtar-core --end-runtime-options check             # 7 ms, not 900 ms
+
+make hostile           # every failure stays in the exit-code contract, no backtrace
+make quoting           # the hostile alphabet through every shell path, sh/dash/busybox
+make usage             # what each verb and option takes, as a table
+make roundtrip         # emit sexp reads back to the same statements
+make fuzz              # fixed-seed garbage through the reader and the record
+make fuzz-long         # the nightly's longer pass
+make installed         # the installed wrapper and share tree, e2e against them
+make harness-mutation  # a shtar that does nothing must turn the suite red
 #+end_src
 
-CI builds the image on Linux, macOS and Windows. On Windows the templates run
+CI runs the gates on Linux and macOS, the same `make test` inside Debian, Ubuntu
+and Alpine containers, the install script for real in a clean Debian container, a
+round trip of `emit sh` into a container that has no shtar, the harness mutation
+gate and the fence mutants. A nightly run adds the long fuzz pass. On Windows CI
+builds the image and prints its version; the gates are Unix-only because the
+backends are shell and the e2e suite is POSIX `sh`. On Windows the templates run
 through the `sh` on `PATH` (Git's or MSYS2's), so backends written for a Unix
 shell stay shell.
 

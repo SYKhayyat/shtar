@@ -4,11 +4,21 @@
   "Forget one recorded entry, or drop record sections: --gone for every
 section whose config file is gone, or --config PATH for that one."
   (let ((words (getf options :positional)))
-    (cond
-      ((getf options :gone) (forget-gone))
-      ((and (null words) (getf options :config)) (forget-section))
-      (words (forget-entry words))
-      (t (fail 'config-error "forget needs BACKEND ARG... or --gone or --config PATH")))))
+    (cond ((getf options :gone) (forget-gone-only words))
+          ((getf options :config) (forget-config-only words))
+          (words (forget-entry words))
+          (t (fail 'config-error "forget needs BACKEND ARG... or --gone or --config PATH")))))
+
+(defun forget-gone-only (words)
+  "forget --gone, which takes no backend names."
+  (when words (fail 'config-error "forget --gone takes no backend: ~s" words))
+  (forget-gone))
+
+(defun forget-config-only (words)
+  "forget --config PATH, which takes no backend names."
+  (when words (fail 'config-error "forget --config PATH takes no backend: ~s" words))
+  (forget-section))
+
 (defun forget-entry (words)
   (princ (apply #'shtar.record:forget words))
   (terpri)

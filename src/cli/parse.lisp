@@ -11,22 +11,23 @@
 (defun environment (name)
   (sb-ext:posix-getenv name))
 (defun arguments ()
-  "The command line, minus the interpreter's own words. Works both for the
-saved image (argv = shtar check ...) and the script wrapper (sbcl run.lisp ...)."
-  (loop for argument in (rest sb-ext:*posix-argv*)
-        unless (interpreter-word-p argument)
-          collect argument))
-(defun interpreter-word-p (argument)
-  "Words that belong to the interpreter rather than to shtar."
-  (or (string= argument "--")
-      (string= argument "--end-runtime-options")
-      (search "run.lisp" argument)))
+  "The command line, minus the wrapper's separator when there is one. The saved
+image receives its words as they are; the script wrapper leaves a leading --."
+  (let ((argv (rest sb-ext:*posix-argv*)))
+    (when (equal (first argv) "--end-runtime-options")
+      (setf argv (rest argv)))
+    (if (equal (first argv) "--") (rest argv) argv)))
+
 (defun parse (arguments)
   "Values: the verb and the options as a plist. The first word that is not an
 option is the verb; the rest are its arguments."
   (multiple-value-bind (options words) (scan arguments '() '())
-    (values (or (flag-verb options) (word-verb words))
-            (append options (list :positional (rest words))))))
+    (let ((verb (or (flag-verb options) (word-verb words))))
+      (values verb (append options (list :positional (positional-words options words)))))))
+
+(defun positional-words (options words)
+  "The words after the verb, or every word when a flag named the verb."
+  (if (flag-verb options) words (rest words)))
 (defun scan (arguments options words)
   "Values: the options found and the words left, in order."
   (if (null arguments)

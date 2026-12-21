@@ -1,0 +1,92 @@
+#!/bin/sh
+# shellcheck disable=SC2088
+# modules.sh -- the shipped modules' own promises.
+#
+# `edit` changes the file and syncs in the same run, for a path written with a
+# tilde and for one written out; `history` and `guard` answer at the edges they
+# advertise. These used to be exercised only by hand.
+set -u
+
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/bin"
+if [ -n "${SHTAR:-}" ]; then
+    printf '#!/bin/sh\nexec "%s" "$@"\n' "$SHTAR" > "$tmp/bin/shtar"
+elif [ -x "$root/shtar-core" ]; then
+    export SHTAR_SHIPPED=$root
+    printf '#!/bin/sh\nexec "%s" --end-runtime-options "$@"\n' "$root/shtar-core" > "$tmp/bin/shtar"
+else
+    printf '#!/bin/sh\nexec "%s" "$@"\n' "$root/shtar" > "$tmp/bin/shtar"
+fi
+chmod 755 "$tmp/bin/shtar"
+shtar=$tmp/bin/shtar
+unset XDG_CONFIG_HOME XDG_STATE_HOME
+export XDG_CACHE_HOME=$tmp/cache
+export HOME=$tmp/home
+mkdir -p "$HOME" "$tmp/cfg/backends"
+cp "$root/backends/dir.lisp" "$tmp/cfg/backends/"
+for module in edit guard history; do cp "$root/lib/$module.lisp" "$tmp/cfg/"; done
+
+PASS=0
+FAIL=0
+ok()  { PASS=$((PASS + 1)); printf 'ok   %s\n' "$1"; }
+bad() { FAIL=$((FAIL + 1)); printf 'FAIL %s\n' "$1"; }
+
+printf '(include "edit")\n(dir "~/bin")\n' > "$tmp/cfg/config.lisp"
+"$shtar" sync --dir "$tmp/cfg" > /dev/null 2>&1
+"$shtar" drop dir '~/bin' --dir "$tmp/cfg" > "$tmp/drop.out" 2>&1
+if [ $? -eq 0 ] && [ ! -d "$HOME/bin" ]; then
+    ok "edit drop removes the thing in the same run when written with a tilde"
+else
+    bad "edit drop removes the thing in the same run when written with a tilde"
+    sed -n '1,5p' "$tmp/drop.out"
+fi
+if ! grep -q '~/bin' "$tmp/cfg/config.lisp"; then ok "and the line is gone from the file"; else bad "and the line is gone from the file"; fi
+
+printf '(include "edit")\n(dir "~/other")\n' > "$tmp/cfg/config.lisp"
+"$shtar" sync --dir "$tmp/cfg" > /dev/null 2>&1
+"$shtar" drop dir "$HOME/other" --dir "$tmp/cfg" > "$tmp/drop2.out" 2>&1
+if [ $? -eq 0 ] && [ ! -d "$HOME/other" ] && ! grep -q 'other' "$tmp/cfg/config.lisp"; then
+    ok "edit drop matches a line written with ~ when given the expanded path"
+else
+    bad "edit drop matches a line written with ~ when given the expanded path"
+    sed -n '1,4p' "$tmp/drop2.out"; cat "$tmp/cfg/config.lisp"
+fi
+
+printf '(include "edit")\n' | "$shtar" drop dir x --dir "$tmp/cfg" --config - > "$tmp/drop3.out" 2>&1
+code=$?
+if [ "$code" != 4 ] && grep -q "needs a config file" "$tmp/drop3.out"; then
+    ok "edit drop with a config from stdin says so instead of breaking"
+else
+    bad "edit drop with a config from stdin says so instead of breaking (exit $code)"
+    sed -n '1,4p' "$tmp/drop3.out"
+fi
+
+# guard: removing more than the limit stops the sync before it changes a thing.
+printf '(include "guard")\n(setf *guard-limit* 1)\n(dir "~/g1")\n(dir "~/g2")\n' > "$tmp/cfg/config.lisp"
+"$shtar" sync --dir "$tmp/cfg" > /dev/null 2>&1
+printf '(include "guard")\n(setf *guard-limit* 1)\n' > "$tmp/cfg/config.lisp"
+"$shtar" sync --dir "$tmp/cfg" > "$tmp/guard.out" 2>&1
+code=$?
+if [ "$code" = 3 ] && grep -q "more than" "$tmp/guard.out" && [ -d "$HOME/g1" ] && [ -d "$HOME/g2" ]; then
+    ok "guard stops a sync that would remove more than its limit"
+else
+    bad "guard stops a sync that would remove more than its limit (exit $code)"
+    sed -n '1,4p' "$tmp/guard.out"
+fi
+SHTAR_GUARD=off "$shtar" sync --dir "$tmp/cfg" > /dev/null 2>&1
+if [ ! -d "$HOME/g1" ] && [ ! -d "$HOME/g2" ]; then ok "and SHTAR_GUARD=off lets it through once"; else bad "and SHTAR_GUARD=off lets it through once"; fi
+
+# history: a kept generation names what was added.
+printf '(include "history")\n(dir "~/h1")\n' > "$tmp/cfg/config.lisp"
+"$shtar" sync --dir "$tmp/cfg" > /dev/null 2>&1
+"$shtar" history --dir "$tmp/cfg" > "$tmp/history.out" 2>&1
+if [ $? -eq 0 ] && grep -q "now: +dir" "$tmp/history.out"; then
+    ok "history prints what each kept record added"
+else
+    bad "history prints what each kept record added"; sed -n '1,5p' "$tmp/history.out"
+fi
+
+printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
+[ "$FAIL" -eq 0 ]

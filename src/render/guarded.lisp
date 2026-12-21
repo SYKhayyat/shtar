@@ -8,9 +8,27 @@
                  (command-for backend :check args)
                  (command-for backend action args))))
 (defun write-comment (out statement label)
-  (format out "~%# ~a  (~a)~@[  ~a~]~%" label
+  (format out "~%# ~a  (~a)~@[  ~a~]~%" (comment-text label)
           (if (stmt-inverted statement) "must be absent" "must be present")
-          (site-label statement)))
+          (comment-site statement)))
+
+(defun comment-site (statement)
+  "The site as comment text, or NIL when the statement has no form."
+  (let ((site (site-label statement)))
+    (and site (comment-text site))))
+
+(defun comment-text (text)
+  "TEXT on one line: a control character becomes a visible escape, so an
+argument can never end the comment line and run as a command."
+  (with-output-to-string (out)
+    (loop for char across (princ-to-string text)
+          do (if (control-char-p char)
+                 (format out "\\x~2,'0x" (char-code char))
+                 (princ char out)))))
+
+(defun control-char-p (char)
+  "A character that would break the line the comment sits on."
+  (or (< (char-code char) 32) (= (char-code char) 127)))
 (defun write-guard (out statement action check command)
   (cond
     ((null command) (write-no-command out statement action))

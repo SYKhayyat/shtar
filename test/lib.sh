@@ -1,3 +1,4 @@
+# shellcheck shell=sh
 # lib.sh -- the assertions, so a section reads as what it checks.
 #
 # Sets $SHTAR to the binary under test (exported by run.sh), counts in PASS/FAIL,

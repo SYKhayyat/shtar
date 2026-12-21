@@ -5,7 +5,8 @@
   (multiple-value-bind (word options) (parse arguments)
     (prepare options)
     (let ((verb (and word (find-verb word))))
-      (cond (verb (funcall (verb-function verb) options))
+      (cond (verb (check-invocation verb options)
+                  (funcall (verb-function verb) options))
             (word (config-command word options))
             (t (print-usage options))))))
 

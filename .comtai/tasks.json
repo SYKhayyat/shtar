@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "next_id": 25,
+  "next_id": 44,
   "tasks": [
     {
       "id": 1,
@@ -296,6 +296,197 @@
       },
       "created": "2026-12-20T17:12:53.069273737Z",
       "updated": "2026-12-20T17:12:53.090388195Z"
+    },
+    {
+      "id": 25,
+      "title": "quote template arguments by default (#22)",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-21T16:42:20.138016645Z",
+      "updated": "2026-12-21T17:57:12.394960997Z"
+    },
+    {
+      "id": 26,
+      "title": "sanitize emit sh comments (#23)",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-21T16:42:20.191180026Z",
+      "updated": "2026-12-21T17:57:12.442845297Z"
+    },
+    {
+      "id": 27,
+      "title": "stop stripping argv words containing run.lisp (#24)",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-21T16:42:20.269237456Z",
+      "updated": "2026-12-21T17:57:12.476920788Z"
+    },
+    {
+      "id": 28,
+      "title": "guard worker threads and policy functions (#25)",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-21T16:42:20.306132196Z",
+      "updated": "2026-12-21T17:57:12.497911825Z"
+    },
+    {
+      "id": 29,
+      "title": "validate defbackend key types and odd key lists (#26)",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-21T16:42:20.348544606Z",
+      "updated": "2026-12-21T17:57:12.518499856Z"
+    },
+    {
+      "id": 30,
+      "title": "REPL EOF inside an open form (#27)",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-21T16:42:20.399885349Z",
+      "updated": "2026-12-21T17:57:12.540378249Z"
+    },
+    {
+      "id": 31,
+      "title": "read config from pipes and FIFOs (#28)",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-21T16:42:20.492723157Z",
+      "updated": "2026-12-21T17:57:12.563517761Z"
+    },
+    {
+      "id": 32,
+      "title": "statement failure for a command that cannot spawn (#29)",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-21T16:42:20.585976184Z",
+      "updated": "2026-12-21T17:57:12.586962840Z"
+    },
+    {
+      "id": 33,
+      "title": "reader depth guard for deeply nested configs (#30)",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-21T16:42:20.632092843Z",
+      "updated": "2026-12-21T17:57:12.608228261Z"
+    },
+    {
+      "id": 34,
+      "title": "edit module drop fixes (#31)",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-21T16:42:20.703029230Z",
+      "updated": "2026-12-21T17:57:12.632315328Z"
+    },
+    {
+      "id": 35,
+      "title": "json-string escapes all control characters (#32)",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-21T16:42:20.765952219Z",
+      "updated": "2026-12-21T17:57:12.685268087Z"
+    },
+    {
+      "id": 36,
+      "title": "malformed record is exit 3 (#33)",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-21T16:42:20.796930144Z",
+      "updated": "2026-12-21T17:57:12.728732630Z"
+    },
+    {
+      "id": 37,
+      "title": "unwritable record dir is exit 3 (#34)",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-21T16:42:20.828873725Z",
+      "updated": "2026-12-21T17:57:12.772676702Z"
+    },
+    {
+      "id": 38,
+      "title": "summary line counts skipped (#35)",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-21T16:42:20.868835304Z",
+      "updated": "2026-12-21T17:57:12.806656990Z"
+    },
+    {
+      "id": 39,
+      "title": "emit sexp roundtrip docs (#36)",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-21T16:42:20.944681752Z",
+      "updated": "2026-12-21T17:57:12.855018983Z"
+    },
+    {
+      "id": 40,
+      "title": "reject extra positional words and foreign flags (#37)",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-21T16:42:21.037219107Z",
+      "updated": "2026-12-21T17:57:12.888245916Z"
+    },
+    {
+      "id": 41,
+      "title": "install.sh missing option value (#38)",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-21T16:42:21.084309146Z",
+      "updated": "2026-12-21T17:57:12.928639756Z"
+    },
+    {
+      "id": 42,
+      "title": "prune reports a failing command :list (#39)",
+      "state": "done",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-21T16:42:21.135028570Z",
+      "updated": "2026-12-21T17:57:12.969714247Z"
+    },
+    {
+      "id": 43,
+      "title": "expand CI to match Shall and add the hostile-input gates",
+      "state": "done",
+      "branch": "main",
+      "origin": {
+        "kind": "manual"
+      },
+      "created": "2026-12-21T17:57:13.007723217Z",
+      "updated": "2026-12-21T18:18:24.980889559Z"
     }
   ]
 }

@@ -30,10 +30,10 @@
      (:module "reader"
       :serial t
       :components ((:file "package") (:file "state") (:file "slurp")
-                   (:file "form") (:file "hint") (:file "read-file")))
+                   (:file "depth") (:file "form") (:file "hint") (:file "read-file")))
      (:module "backend"
       :serial t
-      :components ((:file "package") (:file "struct") (:file "register")
+      :components ((:file "package") (:file "struct") (:file "keys") (:file "register")
                    (:file "contract") (:file "arity") (:file "define") (:file "lookup")
                    (:file "load") (:file "layers")))
      (:module "process"
@@ -80,7 +80,7 @@
      (:module "cli"
       :serial t
       :components ((:file "package") (:file "version") (:file "verbs")
-                   (:file "usage") (:file "parse") (:file "paths")
+                   (:file "usage") (:file "parse") (:file "invocation") (:file "paths")
                    (:file "configuration") (:file "run-verbs") (:file "forget")
                    (:file "user-commands") (:file "discover") (:file "describe")
                    (:file "doctor") (:file "programs")

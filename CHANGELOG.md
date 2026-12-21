@@ -1,5 +1,66 @@
 # Changelog
 
+## Unreleased — hostile-input hardening
+
+**Security**
+
+- Template placeholders are shell-quoted by default. `{1}`, `{}` and `{*}`
+  become one shell word each, so a path with a space, a quote or a newline is
+  handled correctly and cannot inject a command (#22). `{raw}`, `{raw*}` and
+  `{raw1}` keep the old verbatim substitution.
+  **Breaking for configs and backends that quoted placeholders themselves:**
+  write `mkdir -p {1}`, not `mkdir -p '{1}'` or `"$HOME/x/{1}"`.
+- `emit sh` escapes control characters in its comment lines, so a newline in
+  an argument can no longer break the script or run an injected command (#23).
+
+**Fixed**
+
+- A command the operating system refuses to start (for example an argument
+  past `ARG_MAX`) is a failed statement, not an unhandled thread backtrace (#29).
+- Worker-thread failures and a signalling `:when` or `:on-failure` function are
+  reported as failed statements instead of crashing shtar with a backtrace (#25).
+- `defbackend` refuses an odd key list, unknown keys and keys of the wrong type
+  at load, naming the backend and the key (#26).
+- A config from a pipe or FIFO (`--config <(…)`, `mkfifo`) is read instead of
+  being silently treated as empty (#28).
+- Config and record files nested deeper than 500 parentheses are refused as
+  config/record errors instead of exhausting the control stack (#30).
+- `shtar repl`: end of input inside an open form drops the form and exits
+  cleanly instead of printing an SBCL backtrace (#27).
+- `edit` module: `drop` removes the thing in the same run when the argument was
+  written with `~`, and with `--config -` it says so instead of exiting 4 (#31).
+- `json-string` escapes every control character below U+0020 (#32).
+- A record that is readable but not the shape shtar writes exits 3 with the
+  record path, instead of exit 4 with `malformed property list` (#33).
+- An unwritable record directory exits 3 with a message naming the path
+  instead of a raw permission error (#34).
+- The summary line counts skipped statements, so the totals add up (#35).
+- Verbs refuse extra positional words and flags that belong to another verb
+  instead of ignoring them (#37).
+- `install.sh --prefix` and `--version` with no value say what is missing (#38).
+- `sync --prune` reports a backend whose `:list` command failed (exit 1/3/4)
+  instead of treating it as an empty list; a manager that is not on the machine
+  is still a skip (#39).
+- Any argv word containing `run.lisp` is no longer dropped: only the wrapper's
+  own leading `--` is stripped (#24).
+- `emit sexp`'s manual entry states that a config-defined backend is not
+  carried into the output (#36).
+
+**Added**
+
+- `test/hostile.sh`: the hostile-input contract gate — every failure stays in
+  the documented exit codes with no backtrace.
+- `test/quoting.sh`: the hostile-argument property gate for every shipped
+  backend and for `emit sh` under `sh`, `dash` and `busybox ash`.
+- `test/usage.sh`: the verb and option contract table.
+- `test/roundtrip.sh`: `emit sexp` reads back to the same statements.
+- `test/fuzz.sh`: fixed-seed config and record fuzz with the same invariants.
+- `test/installed.sh`: the installed image and wrapper, not the checkout.
+- `test/harness-mutation.sh`: the gates fail when the binary does nothing.
+- CI runs the gates on Linux and macOS, in Debian/Ubuntu/Alpine/Fedora
+  containers, runs `install.sh` for real, runs the mutation gates, and has a
+  nightly extended-fuzz job.
+
 ## Unreleased — audit fixes
 
 **Fixed**

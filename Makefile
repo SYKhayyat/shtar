@@ -3,15 +3,20 @@ SBFLAGS = --noinform --non-interactive --disable-debugger
 PREFIX ?= /usr/local
 SHAREDIR = $(DESTDIR)$(PREFIX)/share/shtar
 
-.PHONY: all test unit e2e fences mutants shape contract doc doc-check budget image install demo clean
+.PHONY: all test unit e2e fences mutants shape contract doc doc-check budget image install demo clean \
+        hostile quoting usage roundtrip modules fuzz fuzz-long installed harness-mutation
 
 all: test
 
-test: unit e2e fences shape contract doc-check budget
+test: image unit e2e fences shape contract doc-check budget \
+      hostile quoting usage roundtrip modules fuzz installed harness-mutation
 
 # The core stays small: a feature that does not fit is a module in lib/.
+# The ceiling moved from 3400 to 3900 with the hostile-input hardening (input
+# validation, the error boundary, the reader depth guard); it is a ratchet, not
+# a target.
 budget:
-	@n=$$(find src -name '*.lisp' -exec cat {} + | wc -l); echo "src/: $$n lines (budget 3400)"; [ $$n -le 3400 ]
+	@n=$$(find src -name '*.lisp' -exec cat {} + | wc -l); echo "src/: $$n lines (budget 3900)"; [ $$n -le 3900 ]
 
 # One concept per file, and a definition short enough to read at a glance.
 shape:
@@ -33,6 +38,44 @@ fences:
 # of the tree, so the real one is never edited.
 mutants:
 	sh test/mutants.sh
+
+# The contract, kept when the input is hostile: every run ends in a documented
+# exit code with no interpreter backtrace in the output.
+hostile:
+	sh test/hostile.sh
+
+# Every shipped path that touches a shell, fed the hostile alphabet, under
+# sh, dash and busybox ash.
+quoting:
+	sh test/quoting.sh
+
+# What each verb takes: the usage/exit-code table.
+usage:
+	sh test/usage.sh
+
+# emit sexp reads back to the same statements, hostile strings included.
+roundtrip:
+	sh test/roundtrip.sh
+
+# The shipped modules' own promises: edit, guard and history.
+modules:
+	sh test/modules.sh
+
+# Fixed-seed garbage through the reader and the record reader.
+fuzz:
+	sh test/fuzz.sh
+
+# The nightly's longer pass over the same generator.
+fuzz-long:
+	FUZZ_ITERATIONS=300 sh test/fuzz.sh
+
+# The installed wrapper, image and share tree -- the e2e suite against them.
+installed:
+	sh test/installed.sh
+
+# The gates can fail: a shtar that does nothing must turn the e2e suite red.
+harness-mutation:
+	sh test/harness-mutation.sh
 
 # The parts of the project that promise each other something: version, verbs,
 # options, backends, modules, the example, and the manual naming all of it.

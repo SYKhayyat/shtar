@@ -23,7 +23,7 @@ mkdir -p "$root/bin" "$root/libexec" "$root/share/shtar/backends" "$root/share/s
 
 cat > "$root/bin/shtar" <<'WRAPPER'
 #!/bin/sh
-here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
 exec "$here/../libexec/shtar-core" --end-runtime-options "$@"
 WRAPPER
 chmod 755 "$root/bin/shtar"

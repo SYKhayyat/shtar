@@ -10,6 +10,6 @@ case "$action" in
   check)  test -f "$dir/$1" ;;
   apply)  mkdir -p "$dir" && : > "$dir/$1" ;;
   revert) rm -f "$dir/$1" ;;
-  list)   [ -d "$dir" ] && ls "$dir" ;;
+  list)   if [ -d "$dir" ]; then ls "$dir"; fi ;;
   *)      echo "pipe: unknown action '$action'" >&2; exit 64 ;;
 esac

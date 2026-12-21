@@ -15,6 +15,7 @@ compiled here, once; a symbol stays late-bound so redefining it still works."
        (equal (gethash key *backend-origin*) (car *site*))))
 (defun check-contract (backend)
   "Reject a backend that says two contradictory things about itself."
+  (check-key-types backend)
   (check-one-shape backend)
   (check-after-shape backend)
   (check-lock-answerable backend)

@@ -12,9 +12,16 @@ the config takes effect on the next run."
 (defun applies-p (backend statement)
   "Whether :when says the statement belongs on this machine, now."
   (let ((decide (policy-function backend (backend-when backend) :when)))
-    (or (null decide) (and (funcall decide statement) t))))
+    (or (null decide) (and (policy-answer decide statement backend :when) t))))
 
 (defun stop-requested-p (backend statement result)
   "Whether :on-failure says to leave the rest of this backend alone."
   (let ((decide (policy-function backend (backend-on-failure backend) :on-failure)))
-    (and decide (eq :stop (funcall decide statement result)))))
+    (and decide (eq :stop (policy-answer decide statement backend :on-failure result)))))
+
+(defun policy-answer (decide statement backend what &rest extra)
+  "DECIDE called on STATEMENT and EXTRA; a mistake in it is a config error."
+  (handler-case (apply decide statement extra)
+    (error (condition)
+      (fail 'config-error "backend ~s: :~(~a~) function signalled: ~a"
+            (backend-name backend) what condition))))

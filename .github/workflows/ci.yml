@@ -1,37 +1,274 @@
 name: ci
-on: [push, pull_request]
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+  # The nightly carries the long fuzz pass and the broad container matrix;
+  # nightly rather than per-push because the answer moves on input we can
+  # invent, not on every commit.
+  schedule:
+    - cron: '0 3 * * *'
+
+# One in-flight run per ref per trigger, and the superseded one is cancelled --
+# except the nightly, which a push or a dispatch must not delete.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' }}
+
 jobs:
-  unix:
+  # The shell is half this repository: install.sh, shtar, pipe.sh, the demo,
+  # every gate. A quoting slip there is a bug on machines we cannot see.
+  shell:
+    name: Shell scripts
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@v7
+    - name: shellcheck
+      run: |
+        sudo apt-get update && sudo apt-get install -y shellcheck
+        shellcheck -S warning install.sh shtar backends/pipe.sh scripts/*.sh demo/run.sh docker/*.sh test/*.sh
+
+  # Every gate on both Unix platforms: unit, e2e, the fences, shape, contract,
+  # doc-check, budget, and the hostile-input gates added after 0.3.0.
+  gates:
+    name: Gates (${{ matrix.os }})
+    permissions:
+      contents: read
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get install -y sbcl
-        if: runner.os == 'Linux'
-      - run: brew install sbcl
-        if: runner.os == 'macOS'
-      - run: make test
-      - run: make image && ./shtar-core --end-runtime-options --version
-      - uses: actions/upload-artifact@v4
-        with:
-          name: shtar-${{ runner.os }}-${{ runner.arch }}
-          path: shtar-core
+    - uses: actions/checkout@v7
+    - name: SBCL and shellcheck (Linux)
+      if: runner.os == 'Linux'
+      run: sudo apt-get update && sudo apt-get install -y sbcl shellcheck
+    - name: SBCL (macOS)
+      if: runner.os == 'macOS'
+      run: brew install sbcl
+    - name: make test
+      run: make test 2>&1 | tee /tmp/shtar-make-test.log
+    - name: make image, then ask it for its version
+      run: make image && ./shtar-core --end-runtime-options --version
+    # The log is the evidence a failed gate needs; the CI page alone drops it.
+    - name: Keep the test log
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: gates-log-${{ matrix.os }}
+        path: /tmp/shtar-make-test.log
+        if-no-files-found: ignore
+    - uses: actions/upload-artifact@v7
+      with:
+        name: shtar-${{ runner.os }}-${{ runner.arch }}
+        path: shtar-core
+
+  # The release image builds on Windows and prints its version. The gates are
+  # Unix-only (backends are shell, the e2e suite is POSIX sh) and this job says
+  # so instead of implying a test run that does not happen.
   windows:
+    name: Build (Windows)
+    permissions:
+      contents: read
     runs-on: windows-latest
-    defaults:
-      run:
-        shell: bash          # Git's sh: shtar's templates are shell there too
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - run: choco install sbcl -y --no-progress
-        shell: pwsh
-      - run: |
-          export PATH="/c/Program Files/Steel Bank Common Lisp:$PATH"
-          sbcl --noinform --non-interactive --load run-image.lisp
-          ./shtar-core --end-runtime-options --version
-      - uses: actions/upload-artifact@v4
-        with:
-          name: shtar-Windows-X64
-          path: shtar-core*
+    - uses: actions/checkout@v7
+    - run: choco install sbcl -y --no-progress
+      shell: pwsh
+    - run: |
+        export PATH="/c/Program Files/Steel Bank Common Lisp:$PATH"
+        sbcl --noinform --non-interactive --load run-image.lisp
+        ./shtar-core --end-runtime-options --version
+    - uses: actions/upload-artifact@v7
+      with:
+        name: shtar-Windows-X64
+        path: shtar-core*
+
+  # The same gates on the systems a stranger's machine actually is: glibc apt,
+  # glibc snap-era Ubuntu, and musl/busybox Alpine. A gate that only passes on
+  # the author's shell is a gate with a country in it.
+  containers:
+    name: Integration (${{ matrix.distro }})
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { distro: debian }
+          - { distro: ubuntu }
+          - { distro: alpine }
+    steps:
+    - uses: actions/checkout@v7
+    - uses: docker/setup-buildx-action@v3
+    - name: Build the ${{ matrix.distro }} image
+      uses: docker/build-push-action@v6
+      with:
+        context: .
+        file: docker/integration/Dockerfile.${{ matrix.distro }}
+        tags: shtar-it-${{ matrix.distro }}
+        load: true
+        cache-from: type=gha,scope=it-${{ matrix.distro }}
+        cache-to: type=gha,mode=min,scope=it-${{ matrix.distro }}
+    - name: make test and install inside ${{ matrix.distro }}
+      run: |
+        docker run --rm -v "$PWD:/src:ro" shtar-it-${{ matrix.distro }} sh -c '
+          set -eu
+          cp -r /src /tmp/repo
+          cd /tmp/repo
+          make test 2>&1 | tee /tmp/it-test.log
+          make install PREFIX=/tmp/shtar-prefix
+          /tmp/shtar-prefix/bin/shtar --version
+          /tmp/shtar-prefix/bin/shtar doctor --dir demo
+        '
+
+  # The script `emit sh` writes goes to machines that do not have shtar; that
+  # claim is only true if it runs somewhere without shtar. Emit in one
+  # container, run in a second with shtar only present in the first.
+  round-trip:
+    name: Round trip (emit sh, a clean container)
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@v7
+    - uses: docker/setup-buildx-action@v3
+    - name: Build the Ubuntu image
+      uses: docker/build-push-action@v6
+      with:
+        context: .
+        file: docker/integration/Dockerfile.ubuntu
+        tags: shtar-it-ubuntu
+        load: true
+        cache-from: type=gha,scope=it-ubuntu
+        cache-to: type=gha,mode=min,scope=it-ubuntu
+    - name: Emit in the image, then run the script in a clean container
+      run: |
+        set -eu
+        work="$PWD/roundtrip-out"
+        mkdir -p "$work"
+        chmod 777 "$work"
+        docker run --rm -v "$PWD:/src:ro" -v "$work:/work" shtar-it-ubuntu sh -c '
+          set -eu
+          cp -r /src /tmp/repo
+          cd /tmp/repo
+          make install PREFIX=/work/prefix >/dev/null 2>&1
+          mkdir -p /work/cfg /work/home
+          printf "the file the round trip copies\n" > /work/cfg/source.txt
+          cat > /work/cfg/config.lisp <<'"'"'LISP'"'"'
+        (dir "~/out/dir")
+        (dir "~/out/with space")
+        (file "/work/cfg/source.txt" "~/out/source.txt")
+        (symlink "~/out/source.txt" "~/out/link")
+        (absent (dir "~/out/gone"))
+        LISP
+          HOME=/work/home /work/prefix/bin/shtar emit sh --dir /work/cfg > /work/run.sh
+          sh -n /work/run.sh
+        '
+        docker run --rm -v "$work:/work" shtar-it-ubuntu sh -c '
+          set -eu
+          HOME=/work/home sh -eu /work/run.sh
+          test -d /work/home/out/dir
+          test -d "/work/home/out/with space"
+          cmp -s /work/cfg/source.txt /work/home/out/source.txt
+          test "$(readlink /work/home/out/link)" = "/work/home/out/source.txt"
+        '
+
+  # The line the README tells every new user to pipe into a shell. Built as a
+  # release tarball here, installed in a clean Debian container from a file://
+  # URL, and checked: the artifact exists and runs, a tampered tarball is
+  # refused, and a missing option value is a message, not a shell error.
+  install-script:
+    name: The install script, run for real
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+    - uses: actions/checkout@v7
+    - name: SBCL
+      run: sudo apt-get update && sudo apt-get install -y sbcl
+    - name: Build the tarball and its checksums
+      run: |
+        make image
+        sh scripts/package.sh linux x86_64
+        ( cd dist && sha256sum shtar-linux-x86_64.tar.gz > SHA256SUMS )
+        cp dist/shtar-linux-x86_64.tar.gz dist/tampered.tar.gz
+        printf 'x' >> dist/tampered.tar.gz
+    - name: Install from install.sh in a clean Debian container
+      run: |
+        docker run --rm -v "$PWD:/src:ro" debian:bookworm-slim sh -c '
+          set -eu
+          apt-get update -qq >/dev/null
+          apt-get install -y -qq --no-install-recommends curl ca-certificates coreutils tar >/dev/null
+          SHTAR_URL=file:///src/dist/shtar-linux-x86_64.tar.gz \
+            sh /src/install.sh --prefix "/opt/shtar try"
+          "/opt/shtar try/bin/shtar" --version
+          /bin/sh -c "PATH=\"/opt/shtar try/bin:\$PATH\" shtar --version"
+          SHTAR_URL=file:///src/dist/tampered.tar.gz \
+            sh /src/install.sh --prefix /opt/bad >/tmp/bad.out 2>&1 && exit 1 || true
+          grep -q "checksum mismatch" /tmp/bad.out
+          sh /src/install.sh --prefix >/tmp/usage.out 2>&1 && exit 1 || true
+          grep -q "needs a directory" /tmp/usage.out
+        '
+
+  # The harness is trustworthy because its checks CAN go red: replace the
+  # binary with one that does nothing and count how many checks still pass.
+  harness-mutation:
+    name: Harness mutation (can the checks fail?)
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@v7
+    - name: Stub the binary and run the e2e suite
+      run: sh test/harness-mutation.sh
+
+  # One mutant per fence, on a copy of the tree: a fence nobody has broken on
+  # purpose may be measuring nothing.
+  mutants:
+    name: Fence mutants
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@v7
+    - name: SBCL and python3
+      run: sudo apt-get update && sudo apt-get install -y sbcl python3
+    - name: make mutants
+      run: make mutants 2>&1 | tee /tmp/mutants.log
+    - name: Keep the mutant log
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: mutants-log
+        path: /tmp/mutants.log
+        if-no-files-found: ignore
+
+  # The broad half: a long fixed-seed fuzz over configs and records, nightly.
+  fuzz-nightly:
+    name: Fuzz, long pass (nightly)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@v7
+    - name: SBCL
+      run: sudo apt-get update && sudo apt-get install -y sbcl
+    - name: make fuzz-long
+      run: make fuzz-long
