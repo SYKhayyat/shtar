@@ -118,7 +118,8 @@ install -m 755 "$tmp/unpack/libexec/shtar-core" "$prefix/libexec/shtar-core"
 rm -rf "$prefix/share/shtar/backends" "$prefix/share/shtar/lib"
 cp -R "$tmp/unpack/share/shtar/." "$prefix/share/shtar/"
 
-say "installed $("$prefix/bin/shtar" --version) in $prefix"
+installed_version=$("$prefix/bin/shtar" --version) || die "installed the files, but $prefix/bin/shtar does not run on this machine"
+say "installed $installed_version in $prefix"
 case ":$PATH:" in
   *":$prefix/bin:"*) ;;
   *) say "add $prefix/bin to PATH:  export PATH=\"$prefix/bin:\$PATH\"" ;;

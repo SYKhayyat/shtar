@@ -49,6 +49,9 @@
 - The Linux release binary is built on Debian 12 (glibc 2.36) instead of the
   Ubuntu runner (glibc 2.39), so the tarball starts on Debian 12 and newer;
   the install-script job builds and installs it in clean Debian containers.
+- `install.sh` fails when the installed binary does not run, instead of
+  printing `installed  in ...` and exiting 0 (the version substitution failed
+  silently under `set -e`).
 
 **Added**
 

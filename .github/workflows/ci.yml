@@ -223,6 +223,14 @@ jobs:
           sha256sum shtar-linux-x86_64.tar.gz > SHA256SUMS
           cp shtar-linux-x86_64.tar.gz tampered.tar.gz
           printf x >> tampered.tar.gz
+          # a well-formed tarball whose binary cannot start: install.sh must
+          # not report success just because the files landed.
+          mkdir -p broken unpack
+          tar -xzf shtar-linux-x86_64.tar.gz -C unpack --strip-components=1
+          printf '#!/bin/sh\nexit 1\n' > unpack/libexec/shtar-core
+          chmod 755 unpack/libexec/shtar-core
+          tar -czf broken/shtar-linux-x86_64.tar.gz -C unpack .
+          ( cd broken && sha256sum shtar-linux-x86_64.tar.gz > SHA256SUMS )
         '
     - name: Install from install.sh in a clean Debian container
       run: |
@@ -241,6 +249,9 @@ jobs:
           grep -q "checksum mismatch" /tmp/bad.out
           sh /install.sh --prefix >/tmp/usage.out 2>&1 && exit 1 || true
           grep -q "needs a directory" /tmp/usage.out
+          SHTAR_URL=file:///dist/broken/shtar-linux-x86_64.tar.gz \
+            sh /install.sh --prefix /opt/broken >/tmp/broken.out 2>&1 && exit 1 || true
+          grep -q "does not run" /tmp/broken.out
         '
 
   # The harness is trustworthy because its checks CAN go red: replace the
