@@ -64,9 +64,16 @@
 - `test/fuzz.sh`: fixed-seed config and record fuzz with the same invariants.
 - `test/installed.sh`: the installed image and wrapper, not the checkout.
 - `test/harness-mutation.sh`: the gates fail when the binary does nothing.
-- CI runs the gates on Linux and macOS, in Debian/Ubuntu/Alpine/Fedora
-  containers, runs `install.sh` for real, runs the mutation gates, and has a
-  nightly extended-fuzz job.
+- CI runs the gates on Linux and macOS, in Debian/Ubuntu/Alpine containers,
+  runs `install.sh` for real, runs the mutation gates, and has a nightly
+  extended-fuzz job.
+- A nightly NixOS VM leg (`make vm-test`, `nix/vm-test.nix`): boots a real
+  machine with `/dev/kvm`, drives the `service` backend against real systemd,
+  runs `make test` there, and installs the release tarball through
+  `install.sh`.
+- The Debian and Ubuntu container legs install a real package (`hello`) through
+  the `apt` backend with real sudo and remove it again when the line is
+  deleted — the same promise the fences make with stub managers.
 
 ## Unreleased — audit fixes
 

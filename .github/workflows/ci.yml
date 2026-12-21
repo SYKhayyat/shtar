@@ -134,6 +134,66 @@ jobs:
           /tmp/shtar-prefix/bin/shtar --version
           /tmp/shtar-prefix/bin/shtar doctor --dir demo
         '
+    # The package-manager backend, for real: must be a package installed
+    # through apt on a real OS with the real sudo, then removed when its line
+    # goes away. The fences use stub managers; this is the same promise on the
+    # manager itself.
+    - name: Install and remove a real package through the apt backend
+      if: matrix.distro == 'debian' || matrix.distro == 'ubuntu'
+      run: |
+        docker run --rm -v "$PWD:/src:ro" shtar-it-${{ matrix.distro }} sh -c '
+          set -eu
+          cp -r /src /tmp/repo
+          cd /tmp/repo
+          make install PREFIX=/tmp/prefix >/dev/null 2>&1
+          mkdir -p /tmp/real/cfg/backends /tmp/real/home
+          cp backends/*.lisp backends/pipe.sh /tmp/real/cfg/backends/
+          export HOME=/tmp/real/home
+          printf "(apt \"hello\")\n" > /tmp/real/cfg/config.lisp
+          sudo apt-get update -qq
+          /tmp/prefix/bin/shtar sync --dir /tmp/real/cfg
+          /tmp/prefix/bin/shtar check --dir /tmp/real/cfg
+          dpkg -s hello >/dev/null
+          echo REAL-APT-INSTALLED
+          : > /tmp/real/cfg/config.lisp
+          /tmp/prefix/bin/shtar sync --dir /tmp/real/cfg
+          ! dpkg -s hello >/dev/null 2>&1
+          echo REAL-APT-REMOVED
+        '
+
+  # A real machine: a NixOS VM booted with /dev/kvm. No container image has an
+  # init system, so this is where the `service` backend meets a real systemd,
+  # where the whole gate suite runs on a booted OS, and where the release
+  # tarball goes through install.sh. Nightly and dispatch, like the other VM
+  # legs: it builds a system closure and boots it.
+  vm:
+    name: Integration (NixOS VM, nightly)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+    - uses: actions/checkout@v7
+    - name: Let the runner user open /dev/kvm
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+    - uses: cachix/install-nix-action@v32
+    - name: Boot a NixOS VM and run shtar for real
+      run: sh scripts/nixos-vm-test.sh
+    - name: Keep the VM's logs
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: nixos-vm-logs
+        path: |
+          target/nixos-vm/xchg/run.log
+          target/nixos-vm/xchg/make-test.log
+          target/nixos-vm/xchg/install.log
+          target/nixos-vm/console.log
+        if-no-files-found: ignore
 
   # The script `emit sh` writes goes to machines that do not have shtar; that
   # claim is only true if it runs somewhere without shtar. Emit in one

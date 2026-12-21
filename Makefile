@@ -4,7 +4,7 @@ PREFIX ?= /usr/local
 SHAREDIR = $(DESTDIR)$(PREFIX)/share/shtar
 
 .PHONY: all test unit e2e fences mutants shape contract doc doc-check budget image install demo clean \
-        hostile quoting usage roundtrip modules fuzz fuzz-long installed harness-mutation
+        hostile quoting usage roundtrip modules fuzz fuzz-long installed harness-mutation vm-test
 
 all: test
 
@@ -76,6 +76,12 @@ installed:
 # The gates can fail: a shtar that does nothing must turn the e2e suite red.
 harness-mutation:
 	sh test/harness-mutation.sh
+
+# A real booted NixOS machine (nix + /dev/kvm): real systemd for the service
+# backend, the whole gate suite, and the release tarball through install.sh.
+# Not in `test` because it builds a system closure and boots a VM.
+vm-test:
+	sh scripts/nixos-vm-test.sh
 
 # The parts of the project that promise each other something: version, verbs,
 # options, backends, modules, the example, and the manual naming all of it.

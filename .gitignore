@@ -2,3 +2,4 @@ shtar-core
 *.fasl
 pipe/
 dist/
+target/

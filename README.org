@@ -655,12 +655,15 @@ make fuzz              # fixed-seed garbage through the reader and the record
 make fuzz-long         # the nightly's longer pass
 make installed         # the installed wrapper and share tree, e2e against them
 make harness-mutation  # a shtar that does nothing must turn the suite red
+make vm-test           # boot a NixOS VM (nix + /dev/kvm): systemd, gates, install.sh
 #+end_src
 
 CI runs the gates on Linux and macOS, the same `make test` inside Debian, Ubuntu
 and Alpine containers, the install script for real in a clean Debian container, a
 round trip of `emit sh` into a container that has no shtar, the harness mutation
-gate and the fence mutants. A nightly run adds the long fuzz pass. On Windows CI
+gate and the fence mutants. A nightly run adds the long fuzz pass and a booted
+NixOS VM (`make vm-test`): a real systemd for the `service` backend, the gates on
+a real machine, and the tarball through `install.sh` there. On Windows CI
 builds the image and prints its version; the gates are Unix-only because the
 backends are shell and the e2e suite is POSIX `sh`. On Windows the templates run
 through the `sh` on `PATH` (Git's or MSYS2's), so backends written for a Unix
