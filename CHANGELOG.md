@@ -46,6 +46,10 @@
 - `emit sexp`'s manual entry states that a config-defined backend is not
   carried into the output (#36).
 
+- The Linux release binary is built on Debian 12 (glibc 2.36) instead of the
+  Ubuntu runner (glibc 2.39), so the tarball starts on Debian 12 and newer;
+  the install-script job builds and installs it in clean Debian containers.
+
 **Added**
 
 - `test/hostile.sh`: the hostile-input contract gate — every failure stays in

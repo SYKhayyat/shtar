@@ -10,15 +10,35 @@ permissions:
   packages: write
 
 jobs:
+  # The Linux binary is built on Debian 12 (glibc 2.36), not on the runner's
+  # Ubuntu (glibc 2.39): a binary that needs 2.38 does not start on Debian 12,
+  # which is the machine the tarball is mostly for.
+  linux:
+    name: linux-x86_64
+    runs-on: ubuntu-latest
+    container: debian:bookworm-slim
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (Debian 12)
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends sbcl make coreutils \
+            diffutils tar gawk dash busybox ca-certificates git
+      - run: make test
+      - run: make image
+      - run: sh scripts/package.sh linux x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shtar-linux-x86_64
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
   unix:
     name: ${{ matrix.os }}-${{ matrix.arch }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-latest
-            os: linux
-            arch: x86_64
           - runner: macos-14
             os: darwin
             arch: arm64
@@ -29,12 +49,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: SBCL
-        run: |
-          if [ "$RUNNER_OS" = macOS ]; then
-            brew install sbcl
-          else
-            sudo apt-get update && sudo apt-get install -y sbcl
-          fi
+        run: brew install sbcl
       - run: make test
       - run: make image
       - run: sh scripts/package.sh ${{ matrix.os }} ${{ matrix.arch }}
@@ -76,7 +91,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [unix, windows]
+    needs: [linux, unix, windows]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:

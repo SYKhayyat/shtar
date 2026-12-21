@@ -79,6 +79,9 @@ jobs:
       contents: read
     runs-on: windows-latest
     timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash          # Git's sh: shtar's templates are shell there too
     steps:
     - uses: actions/checkout@v7
     - run: choco install sbcl -y --no-progress
@@ -189,6 +192,12 @@ jobs:
   # release tarball here, installed in a clean Debian container from a file://
   # URL, and checked: the artifact exists and runs, a tampered tarball is
   # refused, and a missing option value is a message, not a shell error.
+  # The line the README tells every new user to pipe into a shell. The release
+  # tarball is built where the release builds it -- Debian 12, glibc 2.36 --
+  # so it runs on Debian 12 and newer, not only on the runner that compiled it.
+  # Installed in a clean Debian container from a file:// URL, and checked: the
+  # artifact exists and runs, a tampered tarball is refused, and a missing
+  # option value is a message, not a shell error.
   install-script:
     name: The install script, run for real
     permissions:
@@ -197,29 +206,40 @@ jobs:
     timeout-minutes: 25
     steps:
     - uses: actions/checkout@v7
-    - name: SBCL
-      run: sudo apt-get update && sudo apt-get install -y sbcl
-    - name: Build the tarball and its checksums
+    - name: Build the tarball and its checksums on Debian 12
       run: |
-        make image
-        sh scripts/package.sh linux x86_64
-        ( cd dist && sha256sum shtar-linux-x86_64.tar.gz > SHA256SUMS )
-        cp dist/shtar-linux-x86_64.tar.gz dist/tampered.tar.gz
-        printf 'x' >> dist/tampered.tar.gz
+        mkdir -p dist
+        docker run --rm -v "$PWD:/src:ro" -v "$PWD/dist:/out" debian:bookworm-slim sh -c '
+          set -eu
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends sbcl make coreutils \
+            diffutils tar ca-certificates >/dev/null
+          cp -r /src /build
+          cd /build
+          make image >/dev/null
+          sh scripts/package.sh linux x86_64
+          cp dist/shtar-linux-x86_64.tar.gz /out/
+          cd /out
+          sha256sum shtar-linux-x86_64.tar.gz > SHA256SUMS
+          cp shtar-linux-x86_64.tar.gz tampered.tar.gz
+          printf x >> tampered.tar.gz
+        '
     - name: Install from install.sh in a clean Debian container
       run: |
-        docker run --rm -v "$PWD:/src:ro" debian:bookworm-slim sh -c '
+        docker run --rm -v "$PWD/dist:/dist:ro" -v "$PWD/install.sh:/install.sh:ro" \
+          debian:bookworm-slim sh -c '
           set -eu
           apt-get update -qq >/dev/null
-          apt-get install -y -qq --no-install-recommends curl ca-certificates coreutils tar >/dev/null
-          SHTAR_URL=file:///src/dist/shtar-linux-x86_64.tar.gz \
-            sh /src/install.sh --prefix "/opt/shtar try"
+          apt-get install -y -qq --no-install-recommends curl ca-certificates \
+            coreutils tar >/dev/null
+          SHTAR_URL=file:///dist/shtar-linux-x86_64.tar.gz \
+            sh /install.sh --prefix "/opt/shtar try"
           "/opt/shtar try/bin/shtar" --version
           /bin/sh -c "PATH=\"/opt/shtar try/bin:\$PATH\" shtar --version"
-          SHTAR_URL=file:///src/dist/tampered.tar.gz \
-            sh /src/install.sh --prefix /opt/bad >/tmp/bad.out 2>&1 && exit 1 || true
+          SHTAR_URL=file:///dist/tampered.tar.gz \
+            sh /install.sh --prefix /opt/bad >/tmp/bad.out 2>&1 && exit 1 || true
           grep -q "checksum mismatch" /tmp/bad.out
-          sh /src/install.sh --prefix >/tmp/usage.out 2>&1 && exit 1 || true
+          sh /install.sh --prefix >/tmp/usage.out 2>&1 && exit 1 || true
           grep -q "needs a directory" /tmp/usage.out
         '
 
