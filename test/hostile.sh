@@ -115,7 +115,8 @@ rm -f "$tmp/fifo.rc"
   "$shtar" check --dir "$cfg" --config "$tmp/config.fifo" > "$tmp/out" 2>&1
   echo $? > "$tmp/fifo.rc" ) &
 fifo_worker=$!
-sh -c 'printf "%s\n" "(dir \"~/fifo-dir\")" > "$1"' sh "$tmp/config.fifo" &
+# More than one read(2) chunk, so the loop past the first buffer is tested too.
+sh -c '{ i=0; while [ "$i" -lt 600 ]; do echo ";; padding $i"; i=$((i + 1)); done; echo "(dir \"~/fifo-dir\")"; } > "$1"' sh "$tmp/config.fifo" &
 fifo_writer=$!
 fifo_n=0
 while [ ! -s "$tmp/fifo.rc" ] && [ "$fifo_n" -lt 80 ]; do
