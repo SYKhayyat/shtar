@@ -66,18 +66,27 @@
 - `test/fuzz.sh`: fixed-seed config and record fuzz with the same invariants.
 - `test/installed.sh`: the installed image and wrapper, not the checkout.
 - `test/harness-mutation.sh`: the gates fail when the binary does nothing.
-- CI runs the gates on Linux and macOS, in Debian/Ubuntu/Alpine containers,
-  runs `install.sh` for real, runs the mutation gates, and has a nightly
-  extended-fuzz job.
+- CI runs the gates on Linux and macOS, in Debian, Ubuntu, Alpine, Fedora,
+  Arch and openSUSE Leap containers, builds the production Docker image and
+  runs its demo, runs `install.sh` for real, runs the mutation gates, and has
+  a nightly extended-fuzz job.
+- Real manager lifecycles in CI (`test/real-manager.sh`): apt, apk, dnf,
+  pacman and zypper in their distro containers and brew on the macOS runner
+  install a real `jq` through the backend with real sudo and remove it when the
+  line is deleted — the same promise the fences make with stub managers.
+- A Windows runtime smoke (`test/windows-smoke.sh`): version, a backend through
+  Git Bash sh, sync/check, the record, orphan removal, emit sh/sexp, init, a
+  `run.lisp` config path, and the refused-word contract (it found and fixed the
+  drive-letter split in the backend search path).
 - A nightly NixOS VM leg (`make vm-test`, `nix/vm-test.nix`): boots a real
   machine with `/dev/kvm`, drives the `service` backend against real systemd,
-  runs `make test` there, and installs the release tarball through
-  `install.sh`.
-- The Debian and Ubuntu container legs install a real package (`hello`) through
-  the `apt` backend with real sudo and remove it again when the line is
-  deleted — the same promise the fences make with stub managers.
+  runs `make test` there, and installs the release tarball through `install.sh`.
+- `test/windows-smoke.sh` runs in the Windows job; the production Dockerfile is
+  built and toured in CI; `release.yml`'s Linux artifact is built in Debian 12
+  and the macOS artifacts use the live `macos-latest` and `macos-15-intel`
+  runners.
 
-## Unreleased — audit fixes
+### The audit fixes
 
 **Fixed**
 
