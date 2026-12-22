@@ -60,20 +60,29 @@ jobs:
       # rewrite a saved image (the appended core sits past __LINKEDIT). Patch a
       # copy of the runtime before it saves the image, and keep libzstd beside
       # both, so the saved core reads @loader_path/libzstd.1.dylib.
-      - name: SBCL (a runtime whose zstd sits beside it)
+      # Intel macOS has no Homebrew bottle (it builds SBCL from source for ~45
+      # minutes), so the x86_64 runtime comes from nixpkgs' binary cache.
+      - uses: cachix/install-nix-action@v32
+        if: matrix.arch == 'x86_64'
+      - name: SBCL source (arm64: Homebrew; x86_64: nixpkgs binary)
         run: |
           set -eu
-          brew install sbcl
-          prefix=$(CDPATH='' cd -- "$(brew --prefix sbcl)" && pwd -P)
-          # bin/sbcl is Homebrew's env-script wrapper; the Mach-O runtime is
-          # the file moved to libexec/bin by env_script_all_files.
+          if [ "${{ matrix.arch }}" = arm64 ]; then
+            brew install sbcl
+            prefix=$(CDPATH='' cd -- "$(brew --prefix sbcl)" && pwd -P)
+          else
+            nix build --extra-experimental-features 'nix-command flakes' \
+              nixpkgs#sbcl -o "$RUNNER_TEMP/sbcl-pkg"
+            prefix=$(CDPATH='' cd -- "$RUNNER_TEMP/sbcl-pkg" && pwd -P)
+          fi
+          # bin/sbcl may be an env-script wrapper; the Mach-O runtime is the
+          # file named sbcl that file(1) calls Mach-O.
           runtime=""
           for f in $(find "$prefix" -type f -name sbcl); do
             if file "$f" | grep -q Mach-O; then runtime=$f; break; fi
           done
-          core=$(find "$prefix" -type f -name sbcl.core | head -1)
+          core=$(find "$prefix" -type f -name sbcl.core | head -1 || true)
           [ -n "$runtime" ] || { echo "no Mach-O sbcl runtime under $prefix" >&2; exit 1; }
-          [ -n "$core" ] || { echo "no sbcl.core under $prefix" >&2; exit 1; }
           echo "runtime=$runtime core=$core"
           cp "$runtime" "$RUNNER_TEMP/sbcl"
           lib=$(otool -L "$RUNNER_TEMP/sbcl" | awk '/libzstd/ {print $1; exit}')
@@ -91,8 +100,12 @@ jobs:
             codesign --force --sign - "$RUNNER_TEMP/sbcl"
           fi
           printf 'SBCL=%s\n' "$RUNNER_TEMP/sbcl" >> "$GITHUB_ENV"
-          printf 'SBCL_HOME=%s\n' "$(dirname "$core")" >> "$GITHUB_ENV"
-          SBCL_HOME=$(dirname "$core") "$RUNNER_TEMP/sbcl" --version
+          if [ -n "$core" ]; then
+            printf 'SBCL_HOME=%s\n' "$(dirname "$core")" >> "$GITHUB_ENV"
+            SBCL_HOME=$(dirname "$core") "$RUNNER_TEMP/sbcl" --version
+          else
+            "$RUNNER_TEMP/sbcl" --version
+          fi
           otool -L "$RUNNER_TEMP/sbcl"
       - run: make test
       - run: make image
