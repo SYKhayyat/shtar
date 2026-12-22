@@ -114,7 +114,9 @@ tar -xzf "$tmp/$asset" -C "$tmp/unpack" --strip-components=1
 
 install -d "$prefix/bin" "$prefix/libexec" "$prefix/share/shtar"
 install -m 755 "$tmp/unpack/bin/shtar" "$prefix/bin/shtar"
-install -m 755 "$tmp/unpack/libexec/shtar-core" "$prefix/libexec/shtar-core"
+# Every file in libexec: the core, and any runtime library bundled beside it.
+cp -R "$tmp/unpack/libexec/." "$prefix/libexec/"
+chmod 755 "$prefix/libexec/shtar-core"
 rm -rf "$prefix/share/shtar/backends" "$prefix/share/shtar/lib"
 cp -R "$tmp/unpack/share/shtar/." "$prefix/share/shtar/"
 
