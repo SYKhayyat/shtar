@@ -64,6 +64,9 @@ jobs:
       # minutes), so the x86_64 runtime comes from nixpkgs' binary cache.
       - uses: cachix/install-nix-action@v32
         if: matrix.arch == 'x86_64'
+        with:
+          # Nix 2.36 no longer ships an x86_64-darwin installer; 2.28 does.
+          install_url: https://releases.nixos.org/nix/nix-2.28.3/install
       - name: SBCL source (Homebrew on arm64, nixpkgs on x86_64)
         run: |
           set -eu
