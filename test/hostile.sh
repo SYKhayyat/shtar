@@ -106,30 +106,25 @@ awk 'BEGIN{s="";for(i=0;i<200000;i++)s=s "y";print "(dir \"" s "\")"}' > "$tmp/h
 invariant "a 200 KB argument" 1 "$shtar" check --dir "$cfg" --config "$tmp/huge.lisp"
 : > "$tmp/empty.lisp"
 invariant "empty config" 0 "$shtar" check --dir "$cfg" --config "$tmp/empty.lisp"
-# A config arriving through a pipe. The writer end is held by this shell, so
-# the reader's open() always finds it and never rendezvous-deadlocks with a
-# background subshell; the shell closes it after a moment so shtar sees EOF.
+# A config arriving through a pipe. The writer is its own sh process: the
+# parent shell never opens the FIFO, so there is no redirection rendezvous to
+# deadlock on macOS bash, and the wait is bounded so a hang is a named FAIL.
 mkfifo "$tmp/config.fifo"
-exec 4<> "$tmp/config.fifo"
-printf '(dir "~/fifo-dir")\n' >&4
 rm -f "$tmp/fifo.rc"
-( exec 4>&-          # the reader must not inherit the writer end
+( exec 4>&-
   "$shtar" check --dir "$cfg" --config "$tmp/config.fifo" > "$tmp/out" 2>&1
   echo $? > "$tmp/fifo.rc" ) &
 fifo_worker=$!
+sh -c 'printf "%s\n" "(dir \"~/fifo-dir\")" > "$1"' sh "$tmp/config.fifo" &
+fifo_writer=$!
 fifo_n=0
-fifo_closed=no
 while [ ! -s "$tmp/fifo.rc" ] && [ "$fifo_n" -lt 80 ]; do
-    if [ "$fifo_n" -eq 15 ] && [ "$fifo_closed" = no ]; then
-        exec 4>&-
-        fifo_closed=yes
-    fi
     sleep 0.1
     fifo_n=$((fifo_n + 1))
 done
-if [ "$fifo_closed" = no ]; then exec 4>&-; fi
 if [ -s "$tmp/fifo.rc" ]; then
     wait "$fifo_worker" 2>/dev/null
+    wait "$fifo_writer" 2>/dev/null
     code=$(cat "$tmp/fifo.rc")
     if [ "$code" = 1 ] && ! crash_in "$tmp/out"; then
         ok "config from a FIFO is read"
@@ -137,7 +132,7 @@ if [ -s "$tmp/fifo.rc" ]; then
         bad "config from a FIFO is read (exit $code)"; sed -n '1,5p' "$tmp/out"
     fi
 else
-    kill -9 "$fifo_worker" 2>/dev/null
+    kill -9 "$fifo_worker" "$fifo_writer" 2>/dev/null
     bad "config from a FIFO is read (hung past 8 seconds)"
 fi
 if command -v bash >/dev/null 2>&1 && [ -e /dev/fd/0 ]; then
