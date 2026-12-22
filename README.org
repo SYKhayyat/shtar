@@ -399,7 +399,8 @@ shtar ANY-OTHER-WORD   # a function your config defines
 
 Options: `--config PATH` (`-` reads standard input), `--dir PATH`,
 `--backend-dir PATH` (a colon separated search path; later directories shadow
-earlier ones), `--lib-dir PATH` (the same, for `include`; default `<dir>/lib`),
+earlier ones), `--lib-dir PATH` (the same, for `include`; on Windows a semicolon separates
+the directories, since a colon belongs to the drive letter; default `<dir>/lib`),
 `--prune`, `--record PATH`, `--no-record`, `--all`, `--gone`.
 
 Exit codes: `0` fine, `1` something unsatisfied or failed, `2` your file or a

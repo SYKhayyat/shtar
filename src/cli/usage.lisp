@@ -12,8 +12,9 @@ usage: shtar [VERB] [options]
                      command line as strings; a string it returns is printed
   --config PATH      config file (default <dir>/config.lisp); - reads stdin
   --dir PATH         $SHTAR_DIR, then $XDG_CONFIG_HOME/shtar, then ~/.config/shtar
-  --backend-dir PATH backends directory, or several split on a colon; later ones
-                     shadow earlier (default <dir>/backends)
+  --backend-dir PATH backends directory, or several split on a colon (on
+                     Windows a semicolon); later ones shadow earlier
+                     (default <dir>/backends)
   --lib-dir PATH     where (include \"name\") looks after the file's own directory
   --prune            sync only: remove everything a :list backend has and the file
                      does not declare -- including what shtar never installed

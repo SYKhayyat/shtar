@@ -29,7 +29,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends sbcl make coreutils \
-            diffutils tar gawk dash busybox ca-certificates
+            diffutils tar gawk curl ca-certificates dash busybox
       - run: make test
       - run: make image
       - run: sh scripts/package.sh linux x86_64
@@ -85,7 +85,10 @@ jobs:
           mkdir -p "$root/bin" "$root/libexec" "$root/share/shtar/backends" "$root/share/shtar/lib"
           printf '#!/bin/sh\nhere=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)\nexec "$here/../libexec/shtar-core.exe" --end-runtime-options "$@"\n' > "$root/bin/shtar"
           chmod 755 "$root/bin/shtar"
-          cp shtar-core.exe "$root/libexec/shtar-core.exe"
+          # SBCL may write the executable without the .exe suffix on Windows;
+          # the wrapper always names shtar-core.exe.
+          if [ -f shtar-core.exe ]; then core=shtar-core.exe; else core=shtar-core; fi
+          cp "$core" "$root/libexec/shtar-core.exe"
           cp backends/*.lisp backends/pipe.sh "$root/share/shtar/backends/"
           cp lib/*.lisp "$root/share/shtar/lib/"
           cp README.org CHANGELOG.md LICENSE "$root/"

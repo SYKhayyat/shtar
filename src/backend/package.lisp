@@ -8,5 +8,5 @@
            #:backend-when #:backend-retry #:backend-on-failure #:backend-lisp
            #:backend-timeout #:backend-lock #:register #:defbackend #:find-backend
            #:load-backends #:backend-names #:layers #:*backends* #:*backend-dir*
-           #:as-directory #:split-path #:*backend-origin* #:backend-fields #:check-backends-found
+           #:as-directory #:split-path #:join-path #:*path-separator* #:*backend-origin* #:backend-fields #:check-backends-found
            #:check-statement-arity))

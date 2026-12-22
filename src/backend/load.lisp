@@ -13,16 +13,27 @@ or not."
                                               '(:relative))
                                           (list (pathname-name path)))))))
 
+(defparameter *path-separator* #+win32 #\; #-win32 #\:
+  "What separates directories in a search path. A semicolon on Windows: a
+colon there belongs to the drive letter, C:/... .")
+
 (defun split-path (thing)
-  "A directory, or a colon separated list of them, as a list."
+  "A directory, or a search-path list of them, as a list."
   (if (listp thing)
       thing
       (loop with text = (princ-to-string thing)
             with start = 0
-            for colon = (position #\: text :start start)
-            collect (subseq text start colon)
-            while colon
-            do (setf start (1+ colon)))))
+            for next = (position *path-separator* text :start start)
+            collect (subseq text start next)
+            while next
+            do (setf start (1+ next)))))
+
+(defun join-path (directories)
+  "DIRECTORIES joined with the platform's path separator."
+  (with-output-to-string (out)
+    (loop for (directory . rest) on directories
+          do (princ directory out)
+             (when rest (princ *path-separator* out)))))
 
 (defun load-backends (directories)
   "Read every backends/*.lisp along DIRECTORIES, in order.
@@ -30,7 +41,7 @@ or not."
 Later directories win, which is the Emacs load-path rule and what makes a
 user's own backends shadow the shipped ones."
   (let ((dirs (split-path directories)))
-    (setf *backend-dir* (format nil "~{~a~^:~}" dirs))
+    (setf *backend-dir* (join-path dirs))
     (clrhash *backends*)
     (clrhash *backend-origin*)
     (mapc #'load-backend-directory dirs)))

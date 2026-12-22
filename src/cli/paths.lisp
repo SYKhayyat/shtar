@@ -15,7 +15,8 @@ Later directories win in LOAD-BACKENDS, so a user backend shadows a shipped one.
       (search-path (format nil "~a/backends" (shtar-directory options))
                    (shipped "backends"))))
 (defun search-path (own shipped)
-  (if shipped (format nil "~a:~a" own shipped) own))
+  "OWN and SHIPPED as one search path, joined with the platform's separator."
+  (if shipped (join-path (list own shipped)) own))
 (defun shipped (kind)
   "KIND ('backends' or 'lib') from the installed share directory, when it exists.
 $SHTAR_SHIPPED names that directory outright, which a checkout and a test use."
