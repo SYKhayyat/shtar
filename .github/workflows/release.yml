@@ -64,7 +64,7 @@ jobs:
       # minutes), so the x86_64 runtime comes from nixpkgs' binary cache.
       - uses: cachix/install-nix-action@v32
         if: matrix.arch == 'x86_64'
-      - name: SBCL source (arm64: Homebrew; x86_64: nixpkgs binary)
+      - name: SBCL source (Homebrew on arm64, nixpkgs on x86_64)
         run: |
           set -eu
           if [ "${{ matrix.arch }}" = arm64 ]; then
