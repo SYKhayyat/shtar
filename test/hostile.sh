@@ -132,6 +132,14 @@ if [ -s "$tmp/fifo.rc" ]; then
         bad "config from a FIFO is read (exit $code)"; sed -n '1,5p' "$tmp/out"
     fi
 else
+    echo "  ---- fifo diagnostic:"
+    ps -axo pid,ppid,stat,command 2>/dev/null | grep -E 'config\.fifo|sh .*shtar' | grep -v grep | head -6
+    sed -n '1,5p' "$tmp/out" 2>/dev/null
+    fifo_pid=$(ps -axo pid,command 2>/dev/null | grep 'shtar.*config\.fifo' | grep -v grep | awk '{print $1}' | head -1)
+    if [ -n "$fifo_pid" ] && command -v sample >/dev/null 2>&1; then
+        sample "$fifo_pid" 1 -file "$tmp/sample.log" >/dev/null 2>&1 || true
+        grep -A18 'Call graph' "$tmp/sample.log" 2>/dev/null | head -22
+    fi
     kill -9 "$fifo_worker" "$fifo_writer" 2>/dev/null
     bad "config from a FIFO is read (hung past 8 seconds)"
 fi

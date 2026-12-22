@@ -1,7 +1,7 @@
 FROM opensuse/leap:15.6
 RUN zypper --non-interactive refresh \
  && zypper --non-interactive install -y sbcl make coreutils diffutils tar gawk \
-      findutils grep sed curl ca-certificates sudo bash shadow \
+      findutils grep sed gzip curl ca-certificates sudo bash shadow \
  && zypper --non-interactive clean -a \
  && useradd -m tester \
  && echo 'tester ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/tester \
