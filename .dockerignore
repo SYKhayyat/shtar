@@ -3,3 +3,4 @@
 dist
 shtar-core
 *.fasl
+target/

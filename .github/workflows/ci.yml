@@ -57,6 +57,12 @@ jobs:
       run: make test 2>&1 | tee /tmp/shtar-make-test.log
     - name: make image, then ask it for its version
       run: make image && ./shtar-core --end-runtime-options --version
+    - name: Install and remove a real formula through the brew backend
+      if: runner.os == 'macOS'
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: "1"
+        HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      run: sh test/real-manager.sh brew jq
     # The log is the evidence a failed gate needs; the CI page alone drops it.
     - name: Keep the test log
       if: always()
@@ -90,6 +96,8 @@ jobs:
         export PATH="/c/Program Files/Steel Bank Common Lisp:$PATH"
         sbcl --noinform --non-interactive --load run-image.lisp
         ./shtar-core --end-runtime-options --version
+    - name: Windows runtime smoke
+      run: sh test/windows-smoke.sh
     - uses: actions/upload-artifact@v7
       with:
         name: shtar-Windows-X64
@@ -108,9 +116,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { distro: debian }
-          - { distro: ubuntu }
-          - { distro: alpine }
+          - { distro: debian,   backend: apt,    pkg: jq }
+          - { distro: ubuntu,   backend: apt,    pkg: jq }
+          - { distro: alpine,   backend: apk,    pkg: jq }
+          - { distro: fedora,   backend: dnf,    pkg: jq }
+          - { distro: arch,     backend: pacman, pkg: jq }
+          - { distro: opensuse, backend: zypper, pkg: jq }
     steps:
     - uses: actions/checkout@v7
     - uses: docker/setup-buildx-action@v3
@@ -134,31 +145,17 @@ jobs:
           /tmp/shtar-prefix/bin/shtar --version
           /tmp/shtar-prefix/bin/shtar doctor --dir demo
         '
-    # The package-manager backend, for real: must be a package installed
-    # through apt on a real OS with the real sudo, then removed when its line
-    # goes away. The fences use stub managers; this is the same promise on the
-    # manager itself.
-    - name: Install and remove a real package through the apt backend
-      if: matrix.distro == 'debian' || matrix.distro == 'ubuntu'
+    # The package-manager backends, for real: each distro installs a real
+    # package through its own manager with real sudo, then removes it when its
+    # line goes away. The fences use stub managers; this is the same promise on
+    # apt, apk, dnf, pacman and zypper themselves.
+    - name: Install and remove a real package through the ${{ matrix.backend }} backend
       run: |
         docker run --rm -v "$PWD:/src:ro" shtar-it-${{ matrix.distro }} sh -c '
           set -eu
           cp -r /src /tmp/repo
           cd /tmp/repo
-          make install PREFIX=/tmp/prefix >/dev/null 2>&1
-          mkdir -p /tmp/real/cfg/backends /tmp/real/home
-          cp backends/*.lisp backends/pipe.sh /tmp/real/cfg/backends/
-          export HOME=/tmp/real/home
-          printf "(apt \"hello\")\n" > /tmp/real/cfg/config.lisp
-          sudo apt-get update -qq
-          /tmp/prefix/bin/shtar sync --dir /tmp/real/cfg
-          /tmp/prefix/bin/shtar check --dir /tmp/real/cfg
-          dpkg -s hello >/dev/null
-          echo REAL-APT-INSTALLED
-          : > /tmp/real/cfg/config.lisp
-          /tmp/prefix/bin/shtar sync --dir /tmp/real/cfg
-          ! dpkg -s hello >/dev/null 2>&1
-          echo REAL-APT-REMOVED
+          sh test/real-manager.sh ${{ matrix.backend }} ${{ matrix.pkg }}
         '
 
   # A real machine: a NixOS VM booted with /dev/kvm. No container image has an
@@ -313,6 +310,28 @@ jobs:
             sh /install.sh --prefix /opt/broken >/tmp/broken.out 2>&1 && exit 1 || true
           grep -q "does not run" /tmp/broken.out
         '
+
+  # The production container image is what `docker run ghcr.io/...` gets; the
+  # build and the tour inside it are checked before a tag can publish it.
+  docker-image:
+    name: Docker image (build and tour)
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+    - uses: actions/checkout@v7
+    - uses: docker/setup-buildx-action@v3
+    - name: Build the image
+      uses: docker/build-push-action@v6
+      with:
+        context: .
+        tags: shtar-image
+        load: true
+        cache-from: type=gha,scope=shtar-image
+        cache-to: type=gha,mode=min,scope=shtar-image
+    - name: Run the tour inside it
+      run: docker run --rm shtar-image
 
   # The harness is trustworthy because its checks CAN go red: replace the
   # binary with one that does nothing and count how many checks still pass.

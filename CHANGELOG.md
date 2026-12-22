@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased — hostile-input hardening
+## 0.3.0 — 2026-12-21
+
+### Hostile-input hardening
 
 **Security**
 
@@ -97,7 +99,7 @@
 - Config evaluation keeps stdout clean for `emit sh` and keeps user warnings on
   stderr instead of muffling them with compiler diagnostics (#21).
 
-## Unreleased — the thirteen open issues
+### The thirteen open issues
 
 **Fixed**
 
@@ -127,7 +129,7 @@
   whose config file is gone.
 - `dnf`, `zypper` and `apk` backends, with stub-manager coverage in the fences.
 
-## 0.3.0 — 2026-12-11
+### The 0.3.0 cut
 
 The version you can install.
 

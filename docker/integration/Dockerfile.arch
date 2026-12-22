@@ -1,0 +1,9 @@
+FROM archlinux:latest
+RUN pacman -Syu --noconfirm \
+ && pacman -S --noconfirm --needed sbcl make coreutils diffutils tar gawk findutils \
+      grep sed curl ca-certificates sudo bash shadow \
+ && useradd -m tester \
+ && echo 'tester ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/tester \
+ && chmod 440 /etc/sudoers.d/tester
+USER tester
+WORKDIR /home/tester

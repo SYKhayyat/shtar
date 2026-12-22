@@ -18,12 +18,18 @@ jobs:
     runs-on: ubuntu-latest
     container: debian:bookworm-slim
     steps:
+      # Checkout is a Node action but it shells out to git, and bookworm-slim
+      # has no git: install it before the checkout, not with the toolchain.
+      - name: git before checkout
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates
       - uses: actions/checkout@v4
       - name: Toolchain (Debian 12)
         run: |
           apt-get update
           apt-get install -y --no-install-recommends sbcl make coreutils \
-            diffutils tar gawk dash busybox ca-certificates git
+            diffutils tar gawk dash busybox ca-certificates
       - run: make test
       - run: make image
       - run: sh scripts/package.sh linux x86_64
@@ -107,6 +113,7 @@ jobs:
           generate_release_notes: true
 
   docker:
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
