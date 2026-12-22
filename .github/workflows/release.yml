@@ -105,6 +105,7 @@ jobs:
             codesign --force --sign - "$RUNNER_TEMP/sbcl"
           fi
           printf 'SBCL=%s\n' "$RUNNER_TEMP/sbcl" >> "$GITHUB_ENV"
+          printf '%s\n' "$RUNNER_TEMP" >> "$GITHUB_PATH"
           if [ -n "$core" ]; then
             printf 'SBCL_HOME=%s\n' "$(dirname "$core")" >> "$GITHUB_ENV"
             SBCL_HOME=$(dirname "$core") "$RUNNER_TEMP/sbcl" --version

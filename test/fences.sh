@@ -132,6 +132,10 @@ build_image() {
     fi
     printf '#!/bin/sh\nexec %s/shtar-core --end-runtime-options "$@"\n' "$tmp" > "$tmp/shtar"
     chmod +x "$tmp/shtar"
+    # A runtime that loads its zstd from @loader_path needs it beside the core.
+    if [ -f "$root/libzstd.1.dylib" ]; then
+        cp "$root/libzstd.1.dylib" "$tmp/libzstd.1.dylib"
+    fi
 }
 
 # The kinds this tree implements, asked of the tool itself.
