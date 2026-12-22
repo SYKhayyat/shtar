@@ -51,11 +51,12 @@
 - The Linux release binary is built on Debian 12 (glibc 2.36) instead of the
   Ubuntu runner (glibc 2.39), so the tarball starts on Debian 12 and newer;
   the install-script job builds and installs it in clean Debian containers.
-- The tarballs bundle the one non-system library SBCL links, `zstd`: macOS
-  rewrites the load path to `@loader_path` and re-signs, Linux packs it beside
-  the core and the wrapper adds `libexec` to `LD_LIBRARY_PATH`, and
-  `install.sh` copies every file in `libexec/`. A macOS user no longer needs
-  Homebrew zstd (previously the core named
+- The tarballs bundle the one non-system library SBCL links, `zstd`. On macOS
+  the release job patches a copy of the SBCL runtime before it saves the image
+  so the core loads `@loader_path/libzstd.1.dylib`; on Linux the library is
+  packed beside the core and the wrapper adds `libexec` to
+  `LD_LIBRARY_PATH`; `install.sh` copies every file in `libexec/`. A macOS user
+  no longer needs Homebrew zstd (previously the core named
   `/opt/homebrew/opt/zstd/lib/libzstd.1.dylib`).
 - `install.sh` fails when the installed binary does not run, instead of
   printing `installed  in ...` and exiting 0 (the version substitution failed

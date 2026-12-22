@@ -113,6 +113,7 @@ install: image
 	chmod 755 $(DESTDIR)$(PREFIX)/bin/shtar
 	install -m 644 backends/*.lisp backends/pipe.sh $(SHAREDIR)/backends/
 	install -m 644 lib/*.lisp $(SHAREDIR)/lib/
+	@for lib in lib*.dylib; do [ -f "$$lib" ] && install -m 644 "$$lib" $(DESTDIR)$(PREFIX)/libexec/ || true; done
 	@echo "installed $(PREFIX)/bin/shtar -- it reads backends from $(PREFIX)/share/shtar"
 
 # The tour, from a checkout. A throwaway HOME and state directory, so the demo

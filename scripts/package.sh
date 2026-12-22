@@ -37,25 +37,15 @@ cp README.org CHANGELOG.md LICENSE "$root/"
 
 # Bundle the runtime libraries the build host linked outside the system, so the
 # tarball runs on a machine that has neither Homebrew zstd nor the build host's
-# libraries. macOS rewrites the load path to @loader_path; Linux bundles beside
-# the executable and the wrapper adds libexec to LD_LIBRARY_PATH (patchelf on a
-# saved SBCL image breaks the appended core).
+# libraries. On macOS the release job saves the image from a runtime whose zstd
+# path already reads @loader_path and leaves libzstd beside it; package.sh puts
+# any lib*.dylib beside the core. On Linux ldd finds the libraries to copy and
+# the wrapper adds libexec to LD_LIBRARY_PATH (patchelf on a saved SBCL image
+# breaks the appended core).
 if [ "$(uname -s)" = Darwin ]; then
-    installed="$root/libexec/shtar-core"
-    for lib in $(otool -L "$installed" | awk 'NR>1 {print $1}' |
-                 grep -v -E '^/usr/lib/|^/System/|^@' || true); do
-        base=$(basename "$lib")
-        cp "$lib" "$root/libexec/$base"
-        chmod 644 "$root/libexec/$base"
-        install_name_tool -id "@loader_path/$base" "$root/libexec/$base"
-        install_name_tool -change "$lib" "@loader_path/$base" "$installed"
-        codesign --force --sign - "$root/libexec/$base" >/dev/null 2>&1 || true
+    for lib in lib*.dylib; do
+        [ -f "$lib" ] && install -m 644 "$lib" "$root/libexec/$(basename "$lib")"
     done
-    codesign --force --sign - "$installed" >/dev/null 2>&1 || true
-    if otool -L "$installed" | grep -qE ' /opt/homebrew/| /usr/local/'; then
-        echo "package: $installed still names a Homebrew library" >&2
-        exit 1
-    fi
 elif command -v ldd >/dev/null 2>&1; then
     installed="$root/libexec/shtar-core"
     for lib in $(ldd "$installed" 2>/dev/null | awk '/=> \// {print $3}' |

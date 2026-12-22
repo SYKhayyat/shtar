@@ -56,10 +56,41 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
-      - name: SBCL
-        run: brew install sbcl
+      # Homebrew's SBCL links its own zstd path, and install_name_tool cannot
+      # rewrite a saved image (the appended core sits past __LINKEDIT). Patch a
+      # copy of the runtime before it saves the image, and keep libzstd beside
+      # both, so the saved core reads @loader_path/libzstd.1.dylib.
+      - name: SBCL (a runtime whose zstd sits beside it)
+        run: |
+          set -eu
+          brew install sbcl
+          prefix=$(brew --prefix sbcl)
+          runtime="$prefix/bin/sbcl"
+          [ -x "$runtime" ] || runtime=$(find "$prefix" -type f -name sbcl -perm -111 | head -1)
+          core=$(find "$prefix" -name sbcl.core | head -1)
+          cp "$runtime" "$RUNNER_TEMP/sbcl"
+          lib=$(otool -L "$RUNNER_TEMP/sbcl" | awk '/libzstd/ {print $1; exit}')
+          if [ -n "$lib" ]; then
+            cp "$lib" "$RUNNER_TEMP/libzstd.1.dylib"
+            cp "$lib" libzstd.1.dylib
+            install_name_tool -id @loader_path/libzstd.1.dylib "$RUNNER_TEMP/libzstd.1.dylib"
+            install_name_tool -id @loader_path/libzstd.1.dylib libzstd.1.dylib
+            install_name_tool -change "$lib" @loader_path/libzstd.1.dylib "$RUNNER_TEMP/sbcl"
+            codesign --force --sign - "$RUNNER_TEMP/libzstd.1.dylib"
+            codesign --force --sign - libzstd.1.dylib
+            codesign --force --sign - "$RUNNER_TEMP/sbcl"
+          fi
+          printf 'SBCL=%s\n' "$RUNNER_TEMP/sbcl" >> "$GITHUB_ENV"
+          printf 'SBCL_HOME=%s\n' "$(dirname "$core")" >> "$GITHUB_ENV"
       - run: make test
       - run: make image
+      - name: The image names no Homebrew library
+        run: |
+          otool -L shtar-core
+          if otool -L shtar-core | grep -qE '/opt/homebrew|/usr/local'; then
+            echo "FAIL: shtar-core still names a Homebrew library" >&2
+            exit 1
+          fi
       - run: sh scripts/package.sh ${{ matrix.os }} ${{ matrix.arch }}
       - uses: actions/upload-artifact@v4
         with:
