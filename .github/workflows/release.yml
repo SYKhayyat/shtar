@@ -74,8 +74,10 @@ jobs:
             brew install sbcl
             prefix=$(CDPATH='' cd -- "$(brew --prefix sbcl)" && pwd -P)
           else
+            # nixpkgs-unstable dropped x86_64-darwin at 26.11; the
+            # 26.05-darwin branch still carries the binary cache.
             nix build --extra-experimental-features 'nix-command flakes' \
-              nixpkgs#sbcl -o "$RUNNER_TEMP/sbcl-pkg"
+              github:NixOS/nixpkgs/nixpkgs-26.05-darwin#sbcl -o "$RUNNER_TEMP/sbcl-pkg"
             prefix=$(CDPATH='' cd -- "$RUNNER_TEMP/sbcl-pkg" && pwd -P)
           fi
           # bin/sbcl may be an env-script wrapper; the Mach-O runtime is the
