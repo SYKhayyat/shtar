@@ -66,6 +66,11 @@ jobs:
         perl -e 'alarm 5; exec @ARGV' sbcl --noinform --non-interactive \
           --eval "(with-open-file (in \"$d/r.fifo\" :external-format :utf-8) (let ((b (make-string 4096))) (format t \"read=~s n=~a~%\" (subseq b 0 (read-sequence b in)) 1)))" || echo "open rc=$?"
         kill "$w2" 2>/dev/null || true
+        mkfifo "$d/a.fifo"
+        ( printf 'z\n' > "$d/a.fifo" ) & w3=$!
+        perl -e 'alarm 5; exec @ARGV' sbcl --noinform --non-interactive \
+          --eval "(let ((path \"$d/a.fifo\")) (format t \"probe2=~s~%\" (probe-file path)) (with-open-file (in path :external-format :utf-8) (let ((b (make-string 4096))) (format t \"all=~s~%\" (loop for n = (read-sequence b in) while (plusp n) collect n)))))" || echo "all rc=$?"
+        kill "$w3" 2>/dev/null || true
     - name: make test
       run: |
         set -o pipefail

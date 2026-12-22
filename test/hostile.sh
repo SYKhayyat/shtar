@@ -133,13 +133,26 @@ if [ -s "$tmp/fifo.rc" ]; then
     fi
 else
     echo "  ---- fifo diagnostic:"
-    ps -axo pid,ppid,stat,command 2>/dev/null | grep -E 'config\.fifo|sh .*shtar' | grep -v grep | head -6
+    ps -axo pid,ppid,stat,command 2>/dev/null | grep -F "$tmp" | grep -v grep | head -8
     sed -n '1,5p' "$tmp/out" 2>/dev/null
     fifo_pid=$(ps -axo pid,command 2>/dev/null | grep 'shtar.*config\.fifo' | grep -v grep | awk '{print $1}' | head -1)
-    if [ -n "$fifo_pid" ] && command -v sample >/dev/null 2>&1; then
-        sample "$fifo_pid" 1 -file "$tmp/sample.log" >/dev/null 2>&1 || true
-        grep -A18 'Call graph' "$tmp/sample.log" 2>/dev/null | head -22
+    if [ -n "$fifo_pid" ]; then
+        command -v lsof >/dev/null 2>&1 && lsof -p "$fifo_pid" 2>/dev/null | tail -n +2 | head -12
+        if command -v sample >/dev/null 2>&1; then
+            sample "$fifo_pid" 1 -file "$tmp/sample.log" >/dev/null 2>&1 || true
+            grep -A18 'Call graph' "$tmp/sample.log" 2>/dev/null | head -22
+        fi
     fi
+    mkfifo "$tmp/diag.fifo"
+    ( "$shtar" check --dir "$cfg" --config "$tmp/diag.fifo" > "$tmp/diag.out" 2>&1; echo $? > "$tmp/diag.rc" ) &
+    diag_p=$!
+    sh -c 'printf "(\n" > "$1"' sh "$tmp/diag.fifo" &
+    diag_w=$!
+    dn=0
+    while [ ! -s "$tmp/diag.rc" ] && [ "$dn" -lt 40 ]; do sleep 0.1; dn=$((dn + 1)); done
+    echo "  diag rc=$(cat "$tmp/diag.rc" 2>/dev/null || echo none)"
+    sed -n '1,3p' "$tmp/diag.out" 2>/dev/null
+    kill -9 "$diag_p" "$diag_w" 2>/dev/null
     kill -9 "$fifo_worker" "$fifo_writer" 2>/dev/null
     bad "config from a FIFO is read (hung past 8 seconds)"
 fi
