@@ -136,12 +136,9 @@ else
     ps -axo pid,ppid,stat,command 2>/dev/null | grep -F "$tmp" | grep -v grep | head -8
     sed -n '1,5p' "$tmp/out" 2>/dev/null
     fifo_pid=$(ps -axo pid,command 2>/dev/null | grep 'shtar.*config\.fifo' | grep -v grep | awk '{print $1}' | head -1)
-    if [ -n "$fifo_pid" ]; then
-        command -v lsof >/dev/null 2>&1 && lsof -p "$fifo_pid" 2>/dev/null | tail -n +2 | head -12
-        if command -v sample >/dev/null 2>&1; then
-            sample "$fifo_pid" 1 -file "$tmp/sample.log" >/dev/null 2>&1 || true
-            grep -A18 'Call graph' "$tmp/sample.log" 2>/dev/null | head -22
-        fi
+    if [ -n "$fifo_pid" ] && command -v sample >/dev/null 2>&1; then
+        sample "$fifo_pid" 1 -file "$tmp/sample.log" >/dev/null 2>&1 || true
+        grep -A18 'Call graph' "$tmp/sample.log" 2>/dev/null | head -22
     fi
     mkfifo "$tmp/diag.fifo"
     ( "$shtar" check --dir "$cfg" --config "$tmp/diag.fifo" > "$tmp/diag.out" 2>&1; echo $? > "$tmp/diag.rc" ) &
