@@ -53,8 +53,23 @@ jobs:
     - name: SBCL (macOS)
       if: runner.os == 'macOS'
       run: brew install sbcl
+    - name: macOS FIFO diagnostic
+      if: runner.os == 'macOS'
+      run: |
+        d=$(mktemp -d)
+        mkfifo "$d/p.fifo" "$d/r.fifo"
+        ( printf 'x\n' > "$d/p.fifo" ) & w1=$!
+        perl -e 'alarm 5; exec @ARGV' sbcl --noinform --non-interactive \
+          --eval "(format t \"probe=~s~%\" (probe-file \"$d/p.fifo\"))" || echo "probe rc=$?"
+        kill "$w1" 2>/dev/null || true
+        ( printf 'y\n' > "$d/r.fifo" ) & w2=$!
+        perl -e 'alarm 5; exec @ARGV' sbcl --noinform --non-interactive \
+          --eval "(with-open-file (in \"$d/r.fifo\" :external-format :utf-8) (let ((b (make-string 4096))) (format t \"read=~s n=~a~%\" (subseq b 0 (read-sequence b in)) 1)))" || echo "open rc=$?"
+        kill "$w2" 2>/dev/null || true
     - name: make test
-      run: make test 2>&1 | tee /tmp/shtar-make-test.log
+      run: |
+        set -o pipefail
+        make test 2>&1 | tee /tmp/shtar-make-test.log
     - name: make image, then ask it for its version
       run: make image && ./shtar-core --end-runtime-options --version
     - name: Install and remove a real formula through the brew backend
@@ -140,7 +155,7 @@ jobs:
           set -eu
           cp -r /src /tmp/repo
           cd /tmp/repo
-          make test 2>&1 | tee /tmp/it-test.log
+          make test > /tmp/it-test.log 2>&1 || { cat /tmp/it-test.log; exit 1; }
           make install PREFIX=/tmp/shtar-prefix
           /tmp/shtar-prefix/bin/shtar --version
           /tmp/shtar-prefix/bin/shtar doctor --dir demo
