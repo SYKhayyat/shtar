@@ -65,14 +65,24 @@ jobs:
           set -eu
           brew install sbcl
           prefix=$(brew --prefix sbcl)
-          runtime="$prefix/bin/sbcl"
-          [ -x "$runtime" ] || runtime=$(find "$prefix" -type f -name sbcl -perm -111 | head -1)
-          core=$(find "$prefix" -name sbcl.core | head -1)
+          # bin/sbcl is Homebrew's env-script wrapper; the Mach-O runtime is
+          # the file moved to libexec/bin by env_script_all_files.
+          runtime=""
+          for f in $(find "$prefix" -type f -name sbcl); do
+            if file "$f" | grep -q Mach-O; then runtime=$f; break; fi
+          done
+          core=$(find "$prefix" -type f -name sbcl.core | head -1)
+          [ -n "$runtime" ] || { echo "no Mach-O sbcl runtime under $prefix" >&2; exit 1; }
+          [ -n "$core" ] || { echo "no sbcl.core under $prefix" >&2; exit 1; }
+          echo "runtime=$runtime core=$core"
           cp "$runtime" "$RUNNER_TEMP/sbcl"
           lib=$(otool -L "$RUNNER_TEMP/sbcl" | awk '/libzstd/ {print $1; exit}')
           if [ -n "$lib" ]; then
             cp "$lib" "$RUNNER_TEMP/libzstd.1.dylib"
             cp "$lib" libzstd.1.dylib
+            codesign --remove-signature "$RUNNER_TEMP/libzstd.1.dylib" 2>/dev/null || true
+            codesign --remove-signature libzstd.1.dylib 2>/dev/null || true
+            codesign --remove-signature "$RUNNER_TEMP/sbcl" 2>/dev/null || true
             install_name_tool -id @loader_path/libzstd.1.dylib "$RUNNER_TEMP/libzstd.1.dylib"
             install_name_tool -id @loader_path/libzstd.1.dylib libzstd.1.dylib
             install_name_tool -change "$lib" @loader_path/libzstd.1.dylib "$RUNNER_TEMP/sbcl"
@@ -82,6 +92,8 @@ jobs:
           fi
           printf 'SBCL=%s\n' "$RUNNER_TEMP/sbcl" >> "$GITHUB_ENV"
           printf 'SBCL_HOME=%s\n' "$(dirname "$core")" >> "$GITHUB_ENV"
+          SBCL_HOME=$(dirname "$core") "$RUNNER_TEMP/sbcl" --version
+          otool -L "$RUNNER_TEMP/sbcl"
       - run: make test
       - run: make image
       - name: The image names no Homebrew library
