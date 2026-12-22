@@ -45,10 +45,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-14
+          # macos-latest is the arm64 image (the one the gates job uses);
+          # macos-14 and macos-13 are retired/cancelled labels now.
+          - runner: macos-latest
             os: darwin
             arch: arm64
-          - runner: macos-13
+          - runner: macos-15-intel
             os: darwin
             arch: x86_64
     runs-on: ${{ matrix.runner }}
