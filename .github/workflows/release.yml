@@ -64,7 +64,7 @@ jobs:
         run: |
           set -eu
           brew install sbcl
-          prefix=$(brew --prefix sbcl)
+          prefix=$(CDPATH='' cd -- "$(brew --prefix sbcl)" && pwd -P)
           # bin/sbcl is Homebrew's env-script wrapper; the Mach-O runtime is
           # the file moved to libexec/bin by env_script_all_files.
           runtime=""
