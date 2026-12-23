@@ -5,5 +5,5 @@
   :check-many "printf '%s ' {} | xargs -n 200 dpkg-query -W -f '${db:Status-Status} ${binary:Package}\\n' 2>/dev/null | sed -n 's/^installed //p' || true"
   :apply  "sudo apt-get install -y {1}"
   :revert "sudo apt-get remove -y {1}"
-  :list   "dpkg-query -f '${binary:Package}\\n' -W"
+  :list   "dpkg-query -W -f '${db:Status-Status} ${binary:Package}\\n' | sed -n 's/^installed //p'"
   :lock   "dpkg-query -W -f '${Version}' {1}")   ; the record keeps the version

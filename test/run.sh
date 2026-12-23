@@ -442,6 +442,23 @@ expect_code "apt check treats a removed package with config files as missing" 1
 expect_in   "and names it missing" "[ -- ] apt     logrotate"
 
 section
+### adopt apt lists only what is installed -----------------------------------
+
+cp "$root/backends/apt.lisp" "$cfg/backends/"
+fakebin=$home/fakebin
+mkdir -p "$fakebin"
+cat > "$fakebin/dpkg-query" <<'SH'
+#!/bin/sh
+printf 'installed zlib1g:amd64\nconfig-files logrotate\n'
+SH
+chmod +x "$fakebin/dpkg-query"
+out=$(PATH="$fakebin:$PATH" "$SHTAR" adopt apt 2>&1)
+code=$?
+expect_code "adopt apt exits 0" 0
+expect_in   "adopt emits an installed package" '(apt "zlib1g:amd64")'
+expect_not_in "adopt skips a package whose config files remain" "logrotate"
+
+section
 ### a list that is the whole truth ------------------------------------------
 # :list-complete t lets one :list answer the group. An absent statement is never
 # answered that way: a list says what is there, not what may be.
