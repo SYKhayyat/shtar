@@ -683,6 +683,9 @@ expect_code "a function from the config is callable by name" 0
 expect_in   "and its string is printed" "path: mark"
 run report-paths "verbs"
 expect_in   "and it is given the rest of the command line" "verbs: mark"
+run report-paths "a--b"
+expect_code "a word with -- in the middle is an argument, not an option" 0
+expect_in   "and is passed through as written" "a--b: mark"
 run no-such-function
 expect_code "a word that is neither a verb nor a function is refused" 2
 expect_in   "and says which" "defines no function by that name"

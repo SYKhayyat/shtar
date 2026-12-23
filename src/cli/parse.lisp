@@ -61,4 +61,5 @@ option is the verb; the rest are its arguments."
   (and words (intern (string-upcase (first words)) :keyword)))
 (defun option-p (argument)
   "Does ARGUMENT look like an option rather than a word for a verb?"
-  (and (search "--" argument) t))
+  (and (>= (length argument) 2)
+       (string= argument "--" :end1 2 :end2 2)))
