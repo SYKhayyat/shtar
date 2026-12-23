@@ -50,5 +50,5 @@
            (mapcar (lambda (s) (arg-string (first (stmt-args s)))) statements))))
 (defun undeclared-statements (name backend declared)
   (loop for item in (items backend)
-        unless (member item declared :test #'string=)
+        unless (member item declared :test #'same-name-p)
           collect (make-stmt name (list item) t nil)))
