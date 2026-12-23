@@ -8,4 +8,5 @@
   (:import-from :shtar.process #:run-sh #:succeeded)
   (:export #:result #:make-result #:result-stmt #:result-state #:result-detail
            #:result-lock
-           #:check-all #:sync-all #:prune #:plan #:adopt))
+           #:check-all #:sync-all #:prune #:plan #:adopt
+           #:layers-of #:applies-p))
