@@ -526,7 +526,7 @@ fence_prune() {
 $statement
 LISP
         on "$tmp/none" describe "$kind"
-        if printf '%s' "$out" | grep -qF -- ':list'; then
+        if printf '%s' "$out" | grep -qF -e ':list' -e ':run'; then
             # A file that names the thing: --prune leaves it alone.
             on "$home" sync --no-record --dir "$cfg"
             expect_code "$kind: the thing is there, and shtar does not own it" 0

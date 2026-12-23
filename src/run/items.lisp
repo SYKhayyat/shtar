@@ -20,6 +20,9 @@ the list; a command backend returns lines of text."
   (if seconds
       (sb-ext:with-timeout seconds (funcall function :list nil))
       (funcall function :list nil)))
+(defun can-list-p (backend)
+  "Can BACKEND say what it provides? :lisp can; a command backend when :list resolves."
+  (or (backend-lisp backend) (and (command-for backend :list nil) t)))
 (defun command-items (backend)
   "Items from a command backend's :list. A manager this machine does not have is
 silence; a manager that is here and failed is a failure, not an empty list."

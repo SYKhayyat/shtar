@@ -41,7 +41,7 @@
                 (gethash (stmt-backend statement) table)))))
     table))
 (defun listable-p (backend)
-  (and (or (backend-list backend) (backend-lisp backend))
+  (and (can-list-p backend)
        (or (backend-revert backend) (backend-run backend) (backend-lisp backend))))
 (defun parallel-skip (name statements)
   (make-result

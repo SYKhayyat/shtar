@@ -368,6 +368,29 @@ expect_code "adopt of an empty listable backend exits 0" 0
 if [ -z "$out" ]; then ok "and prints nothing"; else bad "adopt printed something for an empty machine"; fi
 
 section
+### adopt pipe, the shipped :run backend ----------------------------------
+
+run adopt pipe
+expect_code "adopt of an empty :run backend exits 0" 0
+if [ -z "$out" ]; then ok "and prints nothing"; else bad "adopt printed something for an empty pipe"; fi
+mkdir -p "$SHTAR_DIR/pipe" && : > "$SHTAR_DIR/pipe/foo"
+run adopt pipe
+expect_code "adopt of a :run backend with an item exits 0" 0
+expect_in   "adopt prints what the :run script lists" '(pipe "foo")'
+
+cat > "$cfg/backends/nolist.lisp" <<'LISP'
+(defbackend nolist :run "sh \"$SHTAR_BACKEND_DIR/nolist.sh\"")
+LISP
+cat > "$cfg/backends/nolist.sh" <<'SH'
+#!/bin/sh
+echo "nolist: unknown action '$1'" >&2
+exit 64
+SH
+run adopt nolist
+expect_code "a :run backend with no list action is an error" 2
+expect_in   "and it names that backend" "nolist"
+
+section
 ### the shipped backends, for real ----------------------------------------
 
 cp "$root/backends/dir.lisp" "$root/backends/symlink.lisp" "$root/backends/file.lisp" "$cfg/backends/"
