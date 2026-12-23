@@ -30,7 +30,7 @@ lock that cannot be read is a missing fact, and the run goes on."
 (defun command-lock (backend args)
   (let ((command (command-for backend :lock args)))
     (when command
-      (multiple-value-bind (output code) (run-sh command :stdout-only t)
+      (multiple-value-bind (output code) (backend-sh backend command :stdout-only t)
         (when (succeeded code) (first-line output))))))
 
 (defun lock-text (value)

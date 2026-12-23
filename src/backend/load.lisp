@@ -28,6 +28,15 @@ colon there belongs to the drive letter, C:/... .")
             while next
             do (setf start (1+ next)))))
 
+(defun backend-origin-directory (name)
+  "The directory of the file that defined backend NAME, or NIL."
+  (let ((origin (gethash (string-downcase (string name)) *backend-origin*)))
+    (when origin
+      (let ((path (pathname origin)))
+        (string-right-trim "/"
+          (namestring (merge-pathnames
+                       (make-pathname :defaults path :name nil :type nil :version nil))))))))
+
 (defun join-path (directories)
   "DIRECTORIES joined with the platform's path separator."
   (with-output-to-string (out)

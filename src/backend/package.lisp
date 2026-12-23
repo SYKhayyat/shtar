@@ -9,4 +9,5 @@
            #:backend-timeout #:backend-lock #:register #:defbackend #:find-backend
            #:load-backends #:backend-names #:layers #:*backends* #:*backend-dir*
            #:as-directory #:split-path #:join-path #:*path-separator* #:*backend-origin* #:backend-fields #:check-backends-found
+           #:backend-origin-directory
            #:check-statement-arity))

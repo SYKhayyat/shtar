@@ -24,7 +24,7 @@ answer at all' are different facts.")
   (let ((command (batch-command backend args)))
     (if (null command)
         (values nil nil)
-        (multiple-value-bind (output code) (run-sh command :stdout-only t)
+        (multiple-value-bind (output code) (backend-sh backend command :stdout-only t)
           (values (lines output) (succeeded code))))))
 
 (defun batch-command (backend args)

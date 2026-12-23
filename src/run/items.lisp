@@ -25,7 +25,7 @@ the list; a command backend returns lines of text."
 silence; a manager that is here and failed is a failure, not an empty list."
   (let ((command (command-for backend :list nil)))
     (when command
-      (multiple-value-bind (output code) (run-sh command :stdout-only t)
+      (multiple-value-bind (output code) (backend-sh backend command :stdout-only t)
         (cond ((succeeded code) (lines output))
               ((list-manager-absent-p backend command) nil)
               (t (fail 'run-error "backend ~s :list failed (exit ~a)~@[ -- ~a~]"

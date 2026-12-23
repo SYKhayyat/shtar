@@ -26,7 +26,8 @@ is one shape, below it there are two, and nothing else in the program knows."
   (values (and done t) detail))
 (defun perform-command (backend action args)
   (let ((command (command-for backend action args))
-        (seconds (backend-timeout backend)))
+        (seconds (backend-timeout backend))
+        (*env* (append *env* (backend-env backend))))
     (cond
       ((null command) (values nil nil))
       ((null seconds) (run-without-timeout command))
