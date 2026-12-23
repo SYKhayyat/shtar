@@ -23,3 +23,15 @@ case, a number is printed. Anything else is a mistake in the config."
     ((or integer float) (princ-to-string arg))
     (t (fail 'config-error
              "an argument must be a string, a symbol or a number, got ~s" arg))))
+
+(defun name-base (name)
+  "NAME without its architecture qualifier, if it has one."
+  (let ((colon (position #\: name)))
+    (if colon (subseq name 0 colon) name)))
+
+(defun same-name-p (a b)
+  "Do A and B name the same item: equal, or one bare and one architecture-qualified?
+Two different architectures are different names."
+  (or (string= a b)
+      (and (or (null (position #\: a)) (null (position #\: b)))
+           (string= (name-base a) (name-base b)))))

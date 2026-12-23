@@ -6,4 +6,4 @@
 (defpackage :shtar.text
   (:use :cl :shtar.conditions)
   (:export #:expand #:arg-string #:sh-quote #:join-args #:lines #:first-line
-           #:home-expand #:home #:json-string #:brief))
+           #:home-expand #:home #:json-string #:brief #:same-name-p))

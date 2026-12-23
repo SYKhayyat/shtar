@@ -280,6 +280,21 @@ expect_no_file "prune removed the undeclared item" "$home/pool/beta"
 expect_in   "prune reports the removal" "rm"
 
 section
+### prune and a qualified name ----------------------------------------------
+# dpkg-query prints zlib1g:amd64 where the file writes zlib1g. They are one item.
+
+cat > "$cfg/backends/multi.lisp" <<'LISP'
+(defbackend multi
+  :check  "true"
+  :list   "printf '%s\\n' zlib1g:amd64"
+  :revert "echo removed >> \"$HOME/pruned.log\"")
+LISP
+printf '(multi "zlib1g")\n' > "$cfg/config.lisp"
+run sync --prune --backend-dir "$cfg/backends"
+expect_code "prune with an architecture-qualified list succeeds" 0
+expect_no_file "prune keeps a bare name the list qualifies with an architecture" "$home/pruned.log"
+
+section
 ### adopt -----------------------------------------------------------------
 
 cat > "$cfg/backends/pool.lisp" <<'LISP'
