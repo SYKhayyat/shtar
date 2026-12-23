@@ -421,6 +421,27 @@ expect_in   "and every one is reported" "250 statements: 250 missing"
 expect_lines "the batch was split into two commands" "$home/apt.log" 2
 
 section
+### a package whose config files remain is not installed ---------------------
+
+cp "$root/backends/apt.lisp" "$cfg/backends/"
+fakebin=$home/fakebin
+mkdir -p "$fakebin"
+cat > "$fakebin/dpkg-query" <<'SH'
+#!/bin/sh
+case "$*" in
+  *Status-Status*binary:Package*) printf 'config-files logrotate\n' ;;
+  *Status-Status*) printf 'config-files\n' ;;
+  *) printf 'logrotate\n' ;;
+esac
+SH
+chmod +x "$fakebin/dpkg-query"
+printf '(apt "logrotate")\n' > "$cfg/config.lisp"
+out=$(PATH="$fakebin:$PATH" "$SHTAR" check 2>&1)
+code=$?
+expect_code "apt check treats a removed package with config files as missing" 1
+expect_in   "and names it missing" "[ -- ] apt     logrotate"
+
+section
 ### a list that is the whole truth ------------------------------------------
 # :list-complete t lets one :list answer the group. An absent statement is never
 # answered that way: a list says what is there, not what may be.
