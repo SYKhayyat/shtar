@@ -1299,6 +1299,24 @@ expect_not_in "and does not claim it installed anything" "[chg ]"
 run check
 expect_code "check still reports the line as missing" 1
 
+cat > "$cfg/backends/sudoer.lisp" <<'LISP'
+(defbackend sudoer
+  :check  "ghost-query -q {1}"
+  :apply  "sudo ghost-install -y {1}")
+LISP
+mkdir -p "$home/fakebin"
+cat > "$home/fakebin/sudo" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$HOME/sudo.log"
+exec "$@"
+SH
+chmod +x "$home/fakebin/sudo"
+printf '(sudoer "y")\n' > "$cfg/config.lisp"
+out=$(PATH="$home/fakebin:$PATH" "$SHTAR" sync 2>&1); code=$?
+expect_code "a missing manager behind sudo is still a skip" 0
+expect_in   "and says what is missing" "this machine has no ghost-install"
+expect_no_file "and the command was not even attempted" "$home/sudo.log"
+
 section
 ### a warning on stderr is not an item --------------------------------------
 # :list output is items. dpkg-query warns on stderr, and stderr was merged into
