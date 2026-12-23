@@ -364,6 +364,16 @@ run check
 expect_code "a failed batch answers nothing" 0
 expect_in   "and every statement is then asked on its own" "[ ok ] many-broken"
 
+cat > "$cfg/backends/raw.lisp" <<'LISP'
+(defbackend raw
+  :check "false"
+  :check-many "printf '%s\\n' {}")
+LISP
+printf '(raw "one")\n(raw "two")\n' > "$cfg/config.lisp"
+run check
+expect_code "a :check-many template receives its arguments shell-quoted once" 0
+expect_in   "and a raw name is satisfied" "[ ok ] raw     one"
+
 section
 ### the shipped batch command stays under the command line -----------------
 # apt/pacman/brew hand the group to xargs in chunks: one argument list big

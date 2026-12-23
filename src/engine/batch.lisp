@@ -31,7 +31,7 @@ answer at all' are different facts.")
   "The one command that answers many, or NIL when the backend offers none."
   (unless (backend-lisp backend)
     (cond ((backend-check-many backend)
-           (expand (backend-check-many backend) (mapcar #'sh-quote args)))
+           (expand (backend-check-many backend) args))
           ((and (backend-list-complete backend) (stringp (backend-list backend)))
            (expand (backend-list backend) '())))))
 
