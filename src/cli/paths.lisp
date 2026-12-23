@@ -75,12 +75,4 @@ standard input -- a config with no name has nothing to come back to."
                                (split-path (lib-directory options))))
   (values))
 (defun backend-environment (options)
-  (list (format nil "SHTAR_DIR=~a" (absolute-directory (shtar-directory options)))
-        (format nil "SHTAR_BACKEND_DIR=~a"
-                (absolute-directory (own-backend-directory options)))))
-(defun own-backend-directory (options)
-  "The search path is several directories; a backend script lives in one. That is
-where a backend finds its own files, so it is the first directory that exists --
-yours, or the shipped one when you have none."
-  (let ((dirs (split-path (backend-directory options))))
-    (or (find-if #'probe-file dirs) (first dirs))))
+  (list (format nil "SHTAR_DIR=~a" (absolute-directory (shtar-directory options)))))

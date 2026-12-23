@@ -150,6 +150,15 @@ expect_in   "emit guards an apply with its check" "if ! {"
 expect_in   "emit inverts an absent statement" "then rm -f"
 
 section
+### an empty user backends directory does not hide the shipped backends ----
+
+mkdir -p "$tmp/empty/backends"
+printf '(pipe "from-shipped")\n' > "$tmp/empty/config.lisp"
+run sync --dir "$tmp/empty"
+expect_code "a shipped backend still finds its script with an empty user backends dir" 0
+expect_in   "and reports the change" "[chg ] pipe"
+
+section
 ### a broken file says where ----------------------------------------------
 
 cat > "$cfg/config.lisp" <<'LISP'

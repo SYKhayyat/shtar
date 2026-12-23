@@ -10,6 +10,16 @@ word. Sugar and dispenser, same contract."
   (or (template-command backend action args)
       (dispatch-command backend action args)))
 
+(defun backend-env (backend)
+  "SHTAR_BACKEND_DIR for BACKEND, pointing at the file that defined it."
+  (let ((dir (backend-origin-directory (backend-name backend))))
+    (when dir (list (format nil "SHTAR_BACKEND_DIR=~a" dir)))))
+
+(defun backend-sh (backend command &key stdout-only)
+  "Run a command belonging to BACKEND, with its own SHTAR_BACKEND_DIR."
+  (let ((*env* (append *env* (backend-env backend))))
+    (run-sh command :stdout-only stdout-only)))
+
 (defun template-command (backend action args)
   "The ACTION template for BACKEND, filled in, or NIL when there is none."
   (let ((template (action-template backend action)))
