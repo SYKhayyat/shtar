@@ -330,6 +330,19 @@ expect_in   "and names the limit" "more than *guard-limit*"
 expect_file "and nothing was removed" "$home/pool/p1"
 
 section
+### the guard does not check a sync that removes nothing twice -------------
+cat > "$cfg/backends/counted.lisp" <<'LISP'
+(defbackend counted
+  :check  "echo {1} >> \"$HOME/checks.log\" && test -f \"$HOME/marks/\"{1}"
+  :apply  "mkdir -p \"$HOME/marks\" && : > \"$HOME/marks/\"{1}"
+  :revert "rm -f \"$HOME/marks/\"{1}")
+LISP
+printf '(counted "one")\n(counted "two")\n' > "$cfg/config.lisp"
+run sync
+expect_code "a sync with no removals succeeds" 0
+expect_lines "a sync with no removals checks each statement once" "$home/checks.log" 2
+
+section
 ### adopt -----------------------------------------------------------------
 
 cat > "$cfg/backends/pool.lisp" <<'LISP'
