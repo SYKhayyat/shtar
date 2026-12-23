@@ -39,7 +39,7 @@ key() { printf '%s' "$1" | tr '/' '_'; }
 installed() { [ -f "$db/$(key "$1")" ]; }
 enabled() { [ -f "$db/$(key "$1").enabled" ]; }
 put() { mkdir -p "$db" && printf '1.0\n' > "$db/$(key "$1")"; }
-enable() { put "$1"; mkdir -p "$db" && printf '1.0\n' > "$db/$(key "$1").enabled"; }
+enable_unit() { put "$1"; mkdir -p "$db" && printf '1.0\n' > "$db/$(key "$1").enabled"; }
 version() { cat "$db/$(key "$1")" 2>/dev/null || echo 1.0; }
 drop() { rm -f "$db/$(key "$1")"; }
 all() { ls "$db" 2>/dev/null || :; }
@@ -211,7 +211,7 @@ systemctl)
     case $verb in
         is-active) installed "$(names "$@" | head -1)" ;;
         is-enabled) enabled "$(names "$@" | head -1)" ;;
-        enable) for name in $(names "$@"); do enable "$name"; done ;;
+        enable) for name in $(names "$@"); do enable_unit "$name"; done ;;
         disable) for name in $(names "$@"); do drop "$name"; rm -f "$db/$(key "$name").enabled"; done ;;
         *) exit 1 ;;
     esac ;;
