@@ -1,5 +1,11 @@
 ;;;; forget: an entry, one dead section, or every dead section.
 (in-package :shtar.cli)
+(defun run-claim (options)
+  "Claim a recorded entry: deleting its line will remove it."
+  (princ (apply #'shtar.record:claim (getf options :positional)))
+  (terpri)
+  0)
+
 (defun run-forget (options)
   "Forget one recorded entry, or drop record sections: --gone for every
 section whose config file is gone, or --config PATH for that one."

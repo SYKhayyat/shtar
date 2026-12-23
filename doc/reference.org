@@ -48,6 +48,10 @@ Read forms from the terminal until :quit. The config is already loaded.
 Print a completion script for bash or zsh.
 
 Print a completion script for bash or zsh.
+* claim BACKEND ARG...
+Claim an entry in the record, so deleting its line removes it.
+
+Claim a recorded entry: deleting its line will remove it.
 * forget [BACKEND ARG...]
 Forget a recorded entry, or sections whose config is gone.
 

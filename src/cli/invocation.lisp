@@ -13,7 +13,7 @@
 (defparameter *verb-arity*
   '((:check 0 0) (:sync 0 0) (:emit 0 1) (:adopt 1 1) (:backends 0 0)
     (:commands 0 1) (:describe 1 1) (:doctor 0 0) (:init 0 1) (:repl 0 0)
-    (:completion 0 1) (:forget 0 1000) (:help 0 1) (:version 0 0))
+    (:completion 0 1) (:claim 1 1000) (:forget 0 1000) (:help 0 1) (:version 0 0))
   "Words a verb takes after its name: fewest, most. Forget judges its own.")
 
 (defun check-invocation (verb options)
