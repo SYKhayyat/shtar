@@ -73,7 +73,12 @@ dpkg-query)
     status=0
     for name in $listed; do
         if installed "$name"; then
-            case $format in *Version*) version "$name" ;; *) echo "$name" ;; esac
+            case $format in
+                *Version*) version "$name" ;;
+                *Status-Status*binary:Package*) printf 'installed %s\n' "$name" ;;
+                *Status-Status*) printf 'installed\n' ;;
+                *) echo "$name" ;;
+            esac
         else
             status=1
         fi
