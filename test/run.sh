@@ -1416,6 +1416,42 @@ expect_in   "and says what is missing" "this machine has no ghost-install"
 expect_no_file "and the command was not even attempted" "$home/sudo.log"
 
 section
+### service is ok only when it is both active and enabled -------------------
+
+cp "$root/backends/service.lisp" "$cfg/backends/"
+mkdir -p "$home/fakebin"
+cat > "$home/fakebin/systemctl" <<'SH'
+#!/bin/sh
+action=$1
+unit=${3:-}
+case "$action" in
+    is-active)  [ -f "$HOME/active" ] ;;
+    is-enabled) [ -f "$HOME/enabled" ] ;;
+    enable)     : > "$HOME/active"; : > "$HOME/enabled" ;;
+    disable)    rm -f "$HOME/active" "$HOME/enabled" ;;
+    *) exit 1 ;;
+esac
+SH
+cat > "$home/fakebin/sudo" <<'SH'
+#!/bin/sh
+exec "$@"
+SH
+chmod +x "$home/fakebin/systemctl" "$home/fakebin/sudo"
+printf '(service "thing")\n' > "$cfg/config.lisp"
+: > "$home/active"
+out=$(PATH="$home/fakebin:$PATH" "$SHTAR" check 2>&1); code=$?
+expect_code "an active but disabled service is missing" 1
+expect_in   "and is reported as missing" "[ -- ] service"
+: > "$home/enabled"
+out=$(PATH="$home/fakebin:$PATH" "$SHTAR" check 2>&1); code=$?
+expect_code "active and enabled is ok" 0
+expect_in   "and is reported ok" "[ ok ] service"
+rm -f "$home/enabled"
+out=$(PATH="$home/fakebin:$PATH" "$SHTAR" sync 2>&1); code=$?
+expect_code "sync enables a running but disabled service" 0
+expect_file "and both states are now true" "$home/enabled"
+
+section
 ### a warning on stderr is not an item --------------------------------------
 # :list output is items. dpkg-query warns on stderr, and stderr was merged into
 # the list, so --prune tried to remove the warning.
