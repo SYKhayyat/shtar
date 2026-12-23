@@ -389,6 +389,15 @@ run check
 expect_code "a :check-many template receives its arguments shell-quoted once" 0
 expect_in   "and a raw name is satisfied" "[ ok ] raw     one"
 
+cat > "$cfg/backends/qual.lisp" <<'LISP'
+(defbackend qual
+  :check "false"
+  :check-many "printf '%s\\n' zlib1g")
+LISP
+printf '(qual "zlib1g:amd64")\n' > "$cfg/config.lisp"
+run check
+expect_code "a batch answer matches a declared name with its architecture" 0
+
 section
 ### the shipped batch command stays under the command line -----------------
 # apt/pacman/brew hand the group to xargs in chunks: one argument list big

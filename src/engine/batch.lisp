@@ -51,4 +51,4 @@ answer at all' are different facts.")
   "What the group's one call says about STATEMENT, or NIL to ask the backend."
   (let ((argument (and *batch* (batch-argument statement))))
     (when argument
-      (if (member argument (cdr *batch*) :test #'string=) :satisfied :missing))))
+      (if (member argument (cdr *batch*) :test #'same-name-p) :satisfied :missing))))
