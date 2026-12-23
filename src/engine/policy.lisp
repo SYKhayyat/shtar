@@ -25,3 +25,37 @@ the config takes effect on the next run."
     (error (condition)
       (fail 'config-error "backend ~s: :~(~a~) function signalled: ~a"
             (backend-name backend) what condition))))
+
+(defvar *guard-limit* 10)
+(defvar *protected* '())
+
+(defun guard-removal-p (result)
+  (or (eq (result-state result) :orphan)
+      (and (eq (result-state result) :missing)
+           (stmt-inverted (result-stmt result)))))
+
+(defun guard-name (result)
+  (format nil "~a~{ ~a~}" (stmt-backend (result-stmt result))
+          (mapcar #'arg-string (stmt-args (result-stmt result)))))
+
+(defun guard (plan)
+  (unless (equal (sb-ext:posix-getenv "SHTAR_GUARD") "off")
+    (guard-answer plan)))
+
+(defun guard-removals (plan)
+  (mapcar #'guard-name (remove-if-not #'guard-removal-p plan)))
+
+(defun guard-answer (plan)
+  (let* ((removals (guard-removals plan))
+         (protected (intersection removals *protected* :test #'string=)))
+    (cond (protected (guard-protected protected))
+          ((> (length removals) *guard-limit*) (guard-too-many removals)))))
+
+(defun guard-protected (protected)
+  (format nil "it would remove ~{~a~^, ~}, which *protected* names" protected))
+
+(defun guard-too-many (removals)
+  (format nil "it would remove ~a things, more than *guard-limit* (~a): ~{~a~^, ~}. SHTAR_GUARD=off allows it once"
+          (length removals) *guard-limit* removals))
+
+(add-hook :before-sync 'guard)
