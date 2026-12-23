@@ -9,4 +9,5 @@
   (:export #:result #:make-result #:result-stmt #:result-state #:result-detail
            #:result-lock
            #:check-all #:sync-all #:prune #:plan #:adopt
-           #:*guard-limit* #:*protected*))
+           #:*guard-limit* #:*protected*
+           #:layers-of #:applies-p))

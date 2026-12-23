@@ -4,13 +4,12 @@
   (let* ((backend (find-backend (stmt-backend statement)))
          (args (if args-given args (stmt-args statement))))
     (write-comment out statement label)
-    (write-backend-env out statement)
     (write-guard out statement action
                  (command-for backend :check args)
                  (command-for backend action args))))
-(defun write-backend-env (out statement)
-  "Export SHTAR_BACKEND_DIR as the directory the backend itself was loaded from."
-  (let ((dir (backend-origin-directory (stmt-backend statement))))
+(defun write-backend-env (out backend)
+  "Export SHTAR_BACKEND_DIR as the directory BACKEND was loaded from."
+  (let ((dir (backend-origin-directory backend)))
     (when dir
       (format out "export SHTAR_BACKEND_DIR=~a~%" (sh-quote dir)))))
 

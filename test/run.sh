@@ -249,6 +249,15 @@ if [ "$(cat "$home/order.log" 2>/dev/null | tr -d '\n')" = "ab" ]; then
 else
     bad ":after did not order the backends: $(cat "$home/order.log" 2>/dev/null | tr -d '\n')"
 fi
+rm -f "$home/order.log"
+run emit sh
+printf '%s\n' "$out" > "$home/emitted-order.sh"
+sh "$home/emitted-order.sh" >/dev/null 2>&1
+if [ "$(cat "$home/order.log" 2>/dev/null | tr -d '\n')" = "ab" ]; then
+    ok "emit sh keeps the same :after order as sync"
+else
+    bad "emit sh did not keep the :after order: $(cat "$home/order.log" 2>/dev/null | tr -d '\n')"
+fi
 
 section
 ### the canonical :run form ----------------------------------------------
@@ -753,6 +762,9 @@ run sync
 expect_code "a statement :when declines is not a failure" 0
 expect_in   "and is reported as skipped" "[skip]"
 expect_no_file "and nothing was run for it" "$home/should-not-exist"
+run emit sh
+expect_code "emit sh skips a :when-refused statement too" 0
+expect_not_in "and leaves its command out of the script" "should-not-exist"
 
 cat > "$cfg/config.lisp" <<'LISP'
 (guarded "x")

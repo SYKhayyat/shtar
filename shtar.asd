@@ -54,10 +54,6 @@
                    (:file "read") (:file "write") (:file "entries")
                    (:file "lockfile") (:file "ownership") (:file "orphans")
                    (:file "lifecycle")))
-     (:module "render"
-      :serial t
-      :components ((:file "package") (:file "registry") (:file "define")
-                   (:file "vocabulary") (:file "builtins") (:file "guarded")))
      (:module "parallel"
       :serial t
       :components ((:file "package") (:file "threads")))
@@ -71,6 +67,10 @@
                    (:file "batch") (:file "check") (:file "recorder") (:file "apply")
                    (:file "sync") (:file "orphans") (:file "prune")
                    (:file "plan") (:file "adopt")))
+     (:module "render"
+      :serial t
+      :components ((:file "package") (:file "registry") (:file "define")
+                   (:file "vocabulary") (:file "builtins") (:file "guarded")))
      (:module "report"
       :serial t
       :components ((:file "package") (:file "results") (:file "summary")))
