@@ -295,6 +295,15 @@ run adopt pool
 expect_code "adopt exits 0" 0
 expect_in   "adopt prints a statement for what exists" '(pool "alpha")'
 
+cat > "$cfg/backends/empty.lisp" <<'LISP'
+(defbackend empty
+  :check  "false"
+  :list   "true")
+LISP
+run adopt empty
+expect_code "adopt of an empty listable backend exits 0" 0
+if [ -z "$out" ]; then ok "and prints nothing"; else bad "adopt printed something for an empty machine"; fi
+
 section
 ### the shipped backends, for real ----------------------------------------
 
