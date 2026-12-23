@@ -577,7 +577,7 @@ point `--lib-dir` at it.
 
 | module | what it adds |
 |--------+--------------|
-| `guard` | a sync that would remove more than `*guard-limit*` things (10), or anything in `*protected*`, stops first. `SHTAR_GUARD=off` lets one run through |
+| `guard` | built in: a sync that would remove more than `*guard-limit*` things (10), or anything in `*protected*`, stops first. `SHTAR_GUARD=off` lets one run through; `(include "guard")` in an old config is a no-op |
 | `history` | `shtar history`: what each kept record added and removed. `shtar rollback N`: make the machine hold what shtar had installed N changes ago; the next sync puts the file's view back |
 | `edit` | `shtar add apt ripgrep` appends `(apt "ripgrep")` and syncs; `shtar drop apt ripgrep` deletes that exact line and syncs, which removes it |
 | `native-paths` | `dir`, `file` and `symlink` with no process per statement: the same statements, the same answers, no shell. The price is real: `emit sh` can no longer spell those three |

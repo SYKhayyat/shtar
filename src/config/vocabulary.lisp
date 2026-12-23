@@ -19,6 +19,7 @@
                      'shtar.engine:check-all 'shtar.engine:sync-all
                      'shtar.engine:prune 'shtar.engine:plan
                      'shtar.engine:result-state 'shtar.engine:result-detail
+                     'shtar.engine:*guard-limit* 'shtar.engine:*protected*
                      'shtar.report:print-results 'shtar.report:summary-line
                      'shtar.report:result-backend 'shtar.report:result-args
                      'shtar.report:result-inverted 'shtar.engine:result-lock

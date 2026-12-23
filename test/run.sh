@@ -295,6 +295,23 @@ expect_code "prune with an architecture-qualified list succeeds" 0
 expect_no_file "prune keeps a bare name the list qualifies with an architecture" "$home/pruned.log"
 
 section
+### the guard is on by default ----------------------------------------------
+mkdir -p "$home/pool"
+i=1
+while [ "$i" -le 12 ]; do : > "$home/pool/p$i"; i=$((i + 1)); done
+cat > "$cfg/backends/many-items.lisp" <<'LISP'
+(defbackend many-items
+  :check  "test -f \"$HOME/pool/\"{1}"
+  :list   "ls \"$HOME/pool\""
+  :revert "rm -f \"$HOME/pool/\"{1}")
+LISP
+: > "$cfg/config.lisp"
+run sync --prune
+expect_code "a prune past the default guard limit stops" 3
+expect_in   "and names the limit" "more than *guard-limit*"
+expect_file "and nothing was removed" "$home/pool/p1"
+
+section
 ### adopt -----------------------------------------------------------------
 
 cat > "$cfg/backends/pool.lisp" <<'LISP'
