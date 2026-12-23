@@ -27,18 +27,18 @@
                       (stmt-backend statement)))))
 
 (defun enact-command (backend action statement command)
-  (multiple-value-bind (done detail) (perform backend action (stmt-args statement))
-    (if done
-        (values :changed (or detail command))
-        (failed-or-skipped backend action statement command detail))))
-
-(defun failed-or-skipped (backend action statement command detail)
-  "A manager this machine does not have skips; a manager that said no fails."
+  "Skip a manager this machine does not have; otherwise run the command."
   (let ((absent (absent-manager-p backend action statement)))
     (if absent
         (values :skipped
                 (format nil "this machine has no ~a, so ~a was not attempted"
                         absent command))
+        (perform-enact backend action statement command))))
+
+(defun perform-enact (backend action statement command)
+  (multiple-value-bind (done detail) (perform backend action (stmt-args statement))
+    (if done
+        (values :changed (or detail command))
         (values :failed (or detail (said-no statement))))))
 
 (defun said-no (statement)
