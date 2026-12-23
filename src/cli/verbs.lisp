@@ -33,6 +33,8 @@
               :summary "Read config forms from the terminal, one line at a time.")
    (make-verb :name :completion :args "SHELL" :function 'run-completion
               :summary "Print a completion script for bash or zsh.")
+   (make-verb :name :claim :args "BACKEND ARG..." :function 'run-claim
+              :summary "Claim an entry in the record, so deleting its line removes it.")
    (make-verb :name :forget :args "[BACKEND ARG...]" :function 'run-forget
               :summary "Forget a recorded entry, or sections whose config is gone.")
    (make-verb :name :help :args "[VERB]" :function 'print-usage

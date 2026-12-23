@@ -389,6 +389,7 @@ shtar doctor           # what this machine has: shell, backends, config, record
 shtar init [DIR]       # write a config that already works
 shtar repl             # the config language, live, one form at a time
 shtar completion bash  # or zsh
+shtar claim apt ripgrep     # take on an entry: deleting its line will remove it
 shtar forget --gone    # drop record sections whose config file is gone
 shtar forget --config PATH  # drop one dead config's section
 shtar forget apt ripgrep    # forget one entry: leave it installed, stop owning it

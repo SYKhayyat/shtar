@@ -1078,6 +1078,9 @@ run sync
 run claim mark byhand
 expect_code "claim runs as a verb" 0
 expect_in   "and says what it means" "claimed mark byhand"
+run help claim
+expect_code "claim has a verb page" 0
+expect_in   "and the page says what it does" "Claim an entry in the record"
 : > "$cfg/config.lisp"
 run sync
 expect_no_file "a claimed line, deleted, is removed" "$home/marks/byhand"
