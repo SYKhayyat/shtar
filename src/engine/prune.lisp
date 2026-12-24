@@ -15,7 +15,7 @@
     (shtar-error (condition) (failed-part name condition))))
 (defun prune-backend (name declared)
   (let* ((backend (find-backend name))
-         (left (and (listable-p backend)
+         (left (and (can-list-p backend) (can-revert-p backend)
                     (undeclared-statements name backend (gethash name declared)))))
     (when left
       (if (backend-parallel backend)
@@ -40,9 +40,6 @@
           (push (arg-string (first args))
                 (gethash (stmt-backend statement) table)))))
     table))
-(defun listable-p (backend)
-  (and (can-list-p backend)
-       (or (backend-revert backend) (backend-run backend) (backend-lisp backend))))
 (defun parallel-skip (name statements)
   (make-result
    (make-stmt name nil nil nil) :skipped

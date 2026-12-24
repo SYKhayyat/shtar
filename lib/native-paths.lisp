@@ -33,15 +33,13 @@
     (error () nil)))
 
 (defun np-same-bytes-p (left right)
-  "`cmp -s': byte for byte, and a missing file is simply not equal."
-  (handler-case
-      (with-open-file (a (arg-string left) :element-type '(unsigned-byte 8))
-        (with-open-file (b (arg-string right) :element-type '(unsigned-byte 8))
-          (loop for x = (read-byte a nil :eof)
-                for y = (read-byte b nil :eof)
-                always (eql x y)
-                while (not (eq x :eof)))))
-    (error () nil)))
+  "`cmp -s': byte for byte; a missing file is not equal, and an unreadable one is an error."
+  (let ((a (arg-string left)) (b (arg-string right)))
+    (and (probe-file a) (probe-file b)
+         (with-open-file (in-a a :element-type '(unsigned-byte 8))
+           (with-open-file (in-b b :element-type '(unsigned-byte 8))
+             (loop for x = (read-byte in-a nil :eof) for y = (read-byte in-b nil :eof)
+                   always (eql x y) while (not (eq x :eof))))))))
 
 (defun np-ensure-directory (path)
   "Make the directory PATH lives in; a bare name has none."

@@ -1334,7 +1334,8 @@ cat > "$cfg/config.lisp" <<'LISP'
 (dir "~/marks/tilde-owned")
 LISP
 run sync --backend-dir "$cfg/backends"
-run forget dir "~/marks/tilde-owned"
+tilde='~/marks/tilde-owned'
+run forget dir "$tilde"
 expect_code "forget runs on a ~ path" 0
 expect_in   "and expands ~ the way the config did" "forgot dir $home/marks/tilde-owned"
 : > "$cfg/config.lisp"
@@ -1401,9 +1402,16 @@ expect_in   "and the page says what it does" "Claim an entry in the record"
 run sync
 expect_no_file "a claimed line, deleted, is removed" "$home/marks/byhand"
 
+cat > "$cfg/backends/full.lisp" <<'LISP'
+(defbackend full
+  :check  "test -f {1}"
+  :apply  "mkdir -p \"$(dirname -- {1})\" && : > {1}"
+  :revert "rm -f {1}")
+LISP
 mkdir -p "$home/marks"; : > "$home/marks/byhand-tilde"
-printf '(mark "~/marks/byhand-tilde")\n' > "$cfg/config.lisp"
-run claim mark "~/marks/byhand-tilde"
+tilde='~/marks/byhand-tilde'
+printf '(full "~/marks/byhand-tilde")\n' > "$cfg/config.lisp"
+run claim full "$tilde"
 expect_code "claim runs on a ~ path" 0
 run sync
 expect_file "a claimed ~ path is still declared, so it stays" "$home/marks/byhand-tilde"
