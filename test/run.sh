@@ -1334,6 +1334,7 @@ cat > "$cfg/config.lisp" <<'LISP'
 (dir "~/marks/tilde-owned")
 LISP
 run sync --backend-dir "$cfg/backends"
+# shellcheck disable=SC2088  # shtar expands ~ itself; the shell must pass it through.
 tilde='~/marks/tilde-owned'
 run forget dir "$tilde"
 expect_code "forget runs on a ~ path" 0
@@ -1409,6 +1410,7 @@ cat > "$cfg/backends/full.lisp" <<'LISP'
   :revert "rm -f {1}")
 LISP
 mkdir -p "$home/marks"; : > "$home/marks/byhand-tilde"
+# shellcheck disable=SC2088  # shtar expands ~ itself; the shell must pass it through.
 tilde='~/marks/byhand-tilde'
 printf '(full "~/marks/byhand-tilde")\n' > "$cfg/config.lisp"
 run claim full "$tilde"

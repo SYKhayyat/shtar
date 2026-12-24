@@ -47,4 +47,4 @@
                    ((member c '(#\" #\|) :test #'char=) (setf top (max top (+ depth pending)) pending 0 i (depth-skip-delimited text i c)))
                    ((member c '(#\Space #\Tab #\Newline #\Return #\Page) :test #'char=) (incf i)) ((depth-quote-p text i) (incf pending) (setf top (max top (+ depth pending)) i (+ i (if (and (char= c #\#) (< (1+ i) n)) 2 1))))
                    ((char= c #\() (push pending stack) (incf depth (1+ pending)) (setf pending 0 top (max top depth) i (1+ i))) ((char= c #\)) (when stack (decf depth (1+ (pop stack)))) (setf depth (max 0 depth) pending 0 top (max top depth) i (1+ i)))
-                   (t (setf top (max top (+ depth pending)) pending 0 i (1+ i)))) top))
+                   (t (setf top (max top (+ depth pending)) pending 0 i (1+ i))))) top))
