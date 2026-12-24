@@ -319,6 +319,30 @@ expect_no_file "prune removed the undeclared item" "$home/pool/beta"
 expect_in   "prune reports the removal" "rm"
 
 section
+### prune ignores a circular :after among backends it does not prune --------
+
+cat > "$cfg/backends/pool.lisp" <<'LISP'
+(defbackend pool
+  :check  "test -f \"$HOME/pool/\"{1}"
+  :list   "ls \"$HOME/pool\" 2>/dev/null"
+  :revert "rm -f \"$HOME/pool/\"{1}"
+  :apply  "mkdir -p \"$HOME/pool\" && : > \"$HOME/pool/\"{1}")
+LISP
+cat > "$cfg/backends/ring-a.lisp" <<'LISP'
+(defbackend ring-a :after (ring-b) :check "false" :apply "true")
+LISP
+cat > "$cfg/backends/ring-b.lisp" <<'LISP'
+(defbackend ring-b :after (ring-a) :check "false" :apply "true")
+LISP
+mkdir -p "$home/pool"
+: > "$home/pool/alpha"
+: > "$home/pool/beta"
+printf '(pool "alpha")\n' > "$cfg/config.lisp"
+run sync --prune --backend-dir "$cfg/backends"
+expect_code "an unrelated circular :after does not stop --prune" 0
+expect_no_file "and prune still removes the undeclared item" "$home/pool/beta"
+
+section
 ### prune and a qualified name ----------------------------------------------
 # dpkg-query prints zlib1g:amd64 where the file writes zlib1g. They are one item.
 
@@ -1270,6 +1294,30 @@ expect_code "sync skips the orphan whose :when declines" 0
 expect_in   "and says why" "skipped: :when said not here"
 expect_file "and leaves the orphan in place" "$home/conditional/thing"
 
+# a :when that signals on an orphan fails that orphan, not the whole sync
+cat > "$cfg/backends/sick.lisp" <<'LISP'
+(defbackend sick
+  :check  "test -f \"$HOME/sick/\"{1}"
+  :apply  "mkdir -p \"$HOME/sick\" && : > \"$HOME/sick/\"{1}"
+  :revert "rm -f \"$HOME/sick/\"{1}")
+LISP
+printf '(sick "thing")\n' > "$cfg/config.lisp"
+run sync
+expect_file "a backend installs before its :when breaks" "$home/sick/thing"
+cat > "$cfg/backends/sick.lisp" <<'LISP'
+(defbackend sick
+  :when   (lambda (statement) (declare (ignore statement)) (error "policy broke"))
+  :check  "test -f \"$HOME/sick/\"{1}"
+  :apply  "mkdir -p \"$HOME/sick\" && : > \"$HOME/sick/\"{1}"
+  :revert "rm -f \"$HOME/sick/\"{1}")
+LISP
+printf '(mark "after")\n' > "$cfg/config.lisp"
+run sync
+expect_code "a signalling :when on an orphan fails only that orphan" 1
+expect_in   "and says the policy failed" "policy broke"
+expect_file "and the rest of the sync still runs" "$home/marks/after"
+expect_file "and the orphan stays" "$home/sick/thing"
+
 # a corrupt record stops shtar rather than letting it guess
 printf '(:config "x" :entries (' > "$home/.local/state/shtar/record.sexp"
 run sync
@@ -1348,6 +1396,30 @@ LISP
 run locks
 expect_in "a config reads the record: a lockfile is a function you write" "tool=2.0"
 
+section
+### emit sh reads the record once, however many statements --------------
+
+printf '(mark "one")\n(mark "two")\n(mark "three")\n' > "$cfg/config.lisp"
+run sync
+expect_code "three marks are recorded" 0
+cat > "$cfg/config.lisp" <<'LISP'
+(defparameter *record-reads* 0)
+(let ((original (symbol-function 'shtar.record:record-entries)))
+  (setf (symbol-function 'shtar.record:record-entries)
+        (lambda (&rest arguments)
+          (incf *record-reads*)
+          (with-open-file (s (merge-pathnames "record-reads.log" (concatenate 'string (sb-ext:posix-getenv "HOME") "/"))
+                             :direction :output :if-exists :append :if-does-not-exist :create)
+            (write-line "read" s))
+          (apply original arguments))))
+(mark "one")
+(mark "two")
+LISP
+rm -f "$home/record-reads.log"
+run emit sh
+expect_code "emit sh succeeds with a record and an orphan" 0
+expect_lines "emit sh reads the record once" "$home/record-reads.log" 1
+expect_in "and the emitted script carries the orphan too" "no longer in the file; shtar installed it"
 
 section
 ### forget, one writer, and removal in reverse :after order ----------------

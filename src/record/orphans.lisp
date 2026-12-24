@@ -16,8 +16,8 @@ the machine has."
       (setf (gethash (statement-key statement) table) t))
     table))
 
-(defun orphan-statements (statements)
+(defun orphan-statements (statements &optional (entries (record-entries)))
   "The orphans whose backend still exists, as statements that revert them."
-  (loop for entry in (orphans statements)
+  (loop for entry in (orphans statements entries)
         when (member (getf entry :backend) (backend-names) :test #'string=)
           collect (entry-statement entry)))
