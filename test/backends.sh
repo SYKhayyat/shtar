@@ -44,7 +44,9 @@ export XDG_CACHE_HOME=$win_tmp/cache
 newcase() { # newcase NAME -> sets home, cfg, fakebin
     home=$win_tmp/home-$1
     cfg=$win_tmp/cfg-$1
-    fakebin=$win_tmp/fakebin-$1
+    # PATH entries stay POSIX even on Windows: a C:/ path in PATH splits at
+    # its colon there, and the fake manager would never be found.
+    fakebin=$tmp/fakebin-$1
     mkdir -p "$home" "$cfg/backends" "$fakebin"
     export HOME=$home SHTAR_DIR=$cfg
     cat > "$fakebin/sudo" <<'SH'

@@ -100,7 +100,7 @@ mcfg=$win_tmp/mcfg
 mkdir -p "$mcfg/backends" "$mcfg/lib"
 cp "$root/lib/managers.lisp" "$mcfg/lib/"
 cp "$root/lib/guard.lisp" "$mcfg/lib/"
-cp "$root/backends/mark.lisp" "$mcfg/backends/"
+cp "$cfg/backends/mark.lisp" "$mcfg/backends/"
 cp "$root/backends/dir.lisp" "$mcfg/backends/"
 cat > "$mcfg/config.lisp" <<'LISP'
 (include "managers")
