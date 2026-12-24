@@ -327,7 +327,12 @@ LISP
 run sync --prune
 expect_code "a prune past the default guard limit stops" 3
 expect_in   "and names the limit" "more than *guard-limit*"
+expect_in   "and says SHTAR_GUARD=off lets one run through" "SHTAR_GUARD=off lets one run through"
 expect_file "and nothing was removed" "$home/pool/p1"
+printf '(setf *guard-limit* nil)\n' > "$cfg/config.lisp"
+run sync --prune
+expect_code "a nil guard limit means no count limit" 0
+expect_no_file "and with no count limit the removals happen" "$home/pool/p1"
 
 section
 ### the guard does not check a sync that removes nothing twice -------------
@@ -1273,9 +1278,11 @@ out=$(SHTAR_GUARD=off "$SHTAR" sync 2>&1); code=$?
 expect_code "SHTAR_GUARD=off lets one run through" 0
 expect_no_file "and that run removed them" "$home/marks/a"
 mkdir -p "$home/marks"; : > "$home/marks/keep"
-printf '(include "guard")\n(push "mark keep" *protected*)\n(absent (mark "keep"))\n' > "$cfg/config.lisp"
+printf '(include "guard")\n(setf *guard-limit* nil)\n(push "mark keep" *protected*)\n(absent (mark "keep"))\n' > "$cfg/config.lisp"
 run sync
+expect_code "a protected removal stops even with no count limit" 3
 expect_in   "a protected removal is refused at any count" "which *protected* names"
+expect_in   "and it says SHTAR_GUARD=off lets one run through" "SHTAR_GUARD=off lets one run through"
 expect_file "and kept" "$home/marks/keep"
 printf '(include "nonesuch")\n' > "$cfg/config.lisp"
 run check

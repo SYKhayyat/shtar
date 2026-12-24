@@ -37,7 +37,8 @@ the config takes effect on the next run."
   (let* ((removals (guard-removals plan))
          (protected (intersection removals *protected* :test #'string=)))
     (cond (protected
-           (format nil "it would remove ~{~a~^, ~}, which *protected* names" protected))
-          ((> (length removals) *guard-limit*)
-           (format nil "it would remove ~a things, more than *guard-limit* (~a): ~{~a~^, ~}. SHTAR_GUARD=off allows it once"
+           (format nil "it would remove ~{~a~^, ~}, which *protected* names. SHTAR_GUARD=off lets one run through"
+                   protected))
+          ((and *guard-limit* (> (length removals) *guard-limit*))
+           (format nil "it would remove ~a things, more than *guard-limit* (~a): ~{~a~^, ~}. SHTAR_GUARD=off lets one run through"
                    (length removals) *guard-limit* removals)))))
