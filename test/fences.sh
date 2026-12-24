@@ -408,10 +408,8 @@ SH
     cfg=$fail/cfg
     machine "$home"
     mkdir -p "$cfg/backends" "$home/ok"
-    cat > "$cfg/backends/flaky.lisp" <<'LISP'
-(defbackend flaky :check "false" :apply "false")
-LISP
     cat > "$cfg/config.lisp" <<LISP
+(defbackend flaky :check "false" :apply "false")
 (flaky "x")
 (dir "$home/ok")
 LISP
@@ -439,10 +437,7 @@ LISP
     cfg=$norev/cfg
     machine "$home"
     mkdir -p "$cfg/backends"
-    cat > "$cfg/backends/norevert.lisp" <<'LISP'
-(defbackend norevert :check "true")
-LISP
-    printf '(absent (norevert "x"))\n' > "$cfg/config.lisp"
+    printf '(defbackend norevert :check "true")\n(absent (norevert "x"))\n' > "$cfg/config.lisp"
     on "$home" emit sh --dir "$cfg"
     expect_code "no revert: emit sh writes a script" 0
     printf '%s\n' "$out" > "$norev/run.sh"
