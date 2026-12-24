@@ -4,12 +4,12 @@ PREFIX ?= /usr/local
 SHAREDIR = $(DESTDIR)$(PREFIX)/share/shtar
 
 .PHONY: all test unit e2e fences mutants shape contract doc doc-check budget image install demo clean \
-        hostile quoting usage roundtrip modules fuzz fuzz-long installed harness-mutation vm-test
+        backends hostile quoting usage roundtrip modules fuzz fuzz-long installed harness-mutation vm-test
 
 all: test
 
 test: image unit e2e fences shape contract doc-check budget \
-      hostile quoting usage roundtrip modules fuzz installed harness-mutation
+      backends hostile quoting usage roundtrip modules fuzz installed harness-mutation
 
 # The core stays small: a feature that does not fit is a module in lib/.
 # The ceiling moved from 3400 to 3900 with the hostile-input hardening (input
@@ -39,6 +39,9 @@ fences:
 # of the tree, so the real one is never edited.
 mutants:
 	sh test/mutants.sh
+
+backends:
+	sh test/backends.sh
 
 # The contract, kept when the input is hostile: every run ends in a documented
 # exit code with no interpreter backtrace in the output.
