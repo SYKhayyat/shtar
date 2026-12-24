@@ -1,6 +1,9 @@
 (in-package :shtar.run)
 (defun probe (statement)
   "Is STATEMENT already true? Values: state and detail; a :lisp condition is :failed."
+  (call-fact (list :probe statement)
+             (lambda () (probe-statement statement))))
+(defun probe-statement (statement)
   (let ((backend (find-backend (stmt-backend statement))))
     (if (null (check-command backend statement))
         (values :unknown nil)

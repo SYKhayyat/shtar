@@ -12,4 +12,5 @@
         :shtar.backend :shtar.process :shtar.presence)
   (:import-from :shtar.process #:*env* #:*lock*)
   (:export #:command-for #:probe #:enact #:items #:can-list-p
+           #:begin-facts #:end-facts #:forget-facts
            #:lock-of #:lock-capable-p #:*env* #:*lock* #:backend-env #:backend-sh))

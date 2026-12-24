@@ -4,6 +4,11 @@
   (with-record-held (sync-all-held statements prune)))
 
 (defun sync-all-held (statements prune)
+  (begin-facts)
+  (unwind-protect (sync-remembered statements prune)
+    (end-facts)))
+
+(defun sync-remembered (statements prune)
   (ask-before-sync statements prune)
   (let* ((recording (recording-p))
          (entries (and recording (record-entries)))

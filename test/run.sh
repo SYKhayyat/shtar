@@ -372,6 +372,32 @@ expect_code "a sync with no removals succeeds" 0
 expect_lines "a sync with no removals checks each statement once" "$home/checks.log" 2
 
 section
+### the guard does not probe an absent statement twice ---------------------
+cat > "$cfg/backends/counted.lisp" <<'LISP'
+(defbackend counted
+  :check  "echo {1} >> \"$HOME/checks.log\" && test -f \"$HOME/marks/\"{1}"
+  :apply  "mkdir -p \"$HOME/marks\" && : > \"$HOME/marks/\"{1}"
+  :revert "rm -f \"$HOME/marks/\"{1}")
+LISP
+printf '(absent (counted "one"))\n(counted "two")\n' > "$cfg/config.lisp"
+run sync --no-record
+expect_code "a sync with an absent statement succeeds" 0
+expect_lines "an absent statement is probed once, like any other" "$home/checks.log" 2
+
+section
+### a probe asked before a change is not reused ----------------------------
+cat > "$cfg/backends/counted.lisp" <<'LISP'
+(defbackend counted
+  :check  "test -f \"$HOME/marks/\"{1}"
+  :apply  "mkdir -p \"$HOME/marks\" && : > \"$HOME/marks/\"{1}"
+  :revert "rm -f \"$HOME/marks/\"{1}")
+LISP
+printf '(counted "one")\n(absent (counted "one"))\n' > "$cfg/config.lisp"
+run sync --no-record
+expect_code "a sync that applies and then reverts succeeds" 0
+expect_no_file "the absent statement saw the change and reverted it" "$home/marks/one"
+
+section
 ### adopt -----------------------------------------------------------------
 
 cat > "$cfg/backends/pool.lisp" <<'LISP'

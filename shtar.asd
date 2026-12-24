@@ -45,9 +45,9 @@
       :components ((:file "package") (:file "presence")))
      (:module "run"
       :serial t
-      :components ((:file "package") (:file "command") (:file "perform")
-                   (:file "probe") (:file "enact") (:file "items")
-                   (:file "lock")))
+      :components ((:file "package") (:file "facts") (:file "command")
+                   (:file "perform") (:file "probe") (:file "enact")
+                   (:file "items") (:file "lock")))
      (:module "record"
       :serial t
       :components ((:file "package") (:file "state") (:file "identity")

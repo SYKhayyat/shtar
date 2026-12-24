@@ -9,6 +9,10 @@
 
 (defun enact (statement)
   "Make STATEMENT true (or, when inverted, untrue). Values: state and detail."
+  (multiple-value-bind (state detail) (enact-statement statement)
+    (when (eq state :changed) (forget-facts))
+    (values state detail)))
+(defun enact-statement (statement)
   (let* ((backend (find-backend (stmt-backend statement)))
          (action (if (stmt-inverted statement) :revert :apply))
          (command (command-for backend action (stmt-args statement))))
