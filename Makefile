@@ -13,10 +13,11 @@ test: image unit e2e fences shape contract doc-check budget \
 
 # The core stays small: a feature that does not fit is a module in lib/.
 # The ceiling moved from 3400 to 3900 with the hostile-input hardening (input
-# validation, the error boundary, the reader depth guard); it is a ratchet, not
-# a target.
+# validation, the error boundary, the reader depth guard), then to 4000 to put
+# back the blank lines between definitions the earlier squeeze removed; it is a
+# ratchet, not a target.
 budget:
-	@n=$$(find src -name '*.lisp' -exec cat {} + | wc -l); echo "src/: $$n lines (budget 3900)"; [ $$n -le 3900 ]
+	@n=$$(find src -name '*.lisp' -exec cat {} + | wc -l); echo "src/: $$n lines (budget 4000)"; [ $$n -le 4000 ]
 
 # One concept per file, and a definition short enough to read at a glance.
 shape:
