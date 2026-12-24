@@ -40,7 +40,10 @@ reset_backends() {
     mkdir -p "$cfg/backends"
     # Only the templates these sections use. The package-manager backends have
     # :list, and --prune asks every loaded listable backend, so copying them
-    # here would make the test prune the machine running it.
+    # here would make the test prune the machine running it. The shipped
+    # backends are still on the default search path (run.lisp sets
+    # SHTAR_SHIPPED), so every --prune and adopt in this file passes
+    # --backend-dir "$cfg/backends" to stay off the host's packages.
     for kind in dir file symlink pipe; do
         cp "$root/backends/$kind.lisp" "$cfg/backends/"
     done
@@ -330,8 +333,8 @@ case "$action" in
 esac
 SH
 printf '(nolist "one")\n' > "$cfg/config.lisp"
-run sync --no-record
-run sync --prune --no-record
+run sync --no-record --backend-dir "$cfg/backends"
+run sync --prune --no-record --backend-dir "$cfg/backends"
 expect_code "a :run backend with no list action does not fail --prune" 0
 expect_in   "and its statement is reported ok" "[ ok ] nolist"
 expect_file "and its statement is installed" "$home/nolist/one"
@@ -348,13 +351,13 @@ cat > "$cfg/backends/many-items.lisp" <<'LISP'
   :revert "rm -f \"$HOME/pool/\"{1}")
 LISP
 : > "$cfg/config.lisp"
-run sync --prune
+run sync --prune --backend-dir "$cfg/backends"
 expect_code "a prune past the default guard limit stops" 3
 expect_in   "and names the limit" "more than *guard-limit*"
 expect_in   "and says SHTAR_GUARD=off lets one run through" "SHTAR_GUARD=off lets one run through"
 expect_file "and nothing was removed" "$home/pool/p1"
 printf '(setf *guard-limit* nil)\n' > "$cfg/config.lisp"
-run sync --prune
+run sync --prune --backend-dir "$cfg/backends"
 expect_code "a nil guard limit means no count limit" 0
 expect_no_file "and with no count limit the removals happen" "$home/pool/p1"
 
@@ -406,7 +409,7 @@ cat > "$cfg/backends/listed.lisp" <<'LISP'
   :revert "echo revert $1 >> \"$HOME/reverts.log\"")
 LISP
 printf '(listed "alpha")\n' > "$cfg/config.lisp"
-run sync --no-record --prune
+run sync --no-record --prune --backend-dir "$cfg/backends"
 expect_code "a sync --prune succeeds" 0
 expect_lines "a sync --prune lists each backend once" "$home/lists.log" 1
 
@@ -420,7 +423,7 @@ cat > "$cfg/backends/listed.lisp" <<'LISP'
   :revert "rm -f \"$HOME/pool/\"{1}")
 LISP
 printf '(listed "alpha")\n' > "$cfg/config.lisp"
-run sync --no-record --prune
+run sync --no-record --prune --backend-dir "$cfg/backends"
 expect_code "a sync --prune that installs and prunes succeeds" 0
 expect_no_file "prune saw the stray item the apply created" "$home/pool/stray"
 
