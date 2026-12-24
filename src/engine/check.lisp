@@ -45,11 +45,10 @@ surprise anyone."
 (defun check-orphan (entry)
   (let ((statement (entry-statement entry))
         (name (getf entry :backend)))
-    (if (member name (backend-names) :test #'string=)
-        (guarded-orphan-probe statement)
-        (make-result statement :skipped
-                     (format nil "no longer in the file, and backend ~s is gone, so it cannot be removed"
-                             name)))))
+    (cond ((not (member name (backend-names) :test #'string=))
+           (make-result statement :skipped (format nil "no longer in the file, and backend ~s is gone, so it cannot be removed" name)))
+          ((can-revert-p (find-backend name)) (guarded-orphan-probe statement))
+          (t (forgotten-result statement name)))))
 (defun guarded-orphan-probe (statement)
   (handler-case (orphan-probe statement)
     (shtar-error (condition)

@@ -358,6 +358,21 @@ expect_in   "and its statement is reported ok" "[ ok ] nolist"
 expect_file "and its statement is installed" "$home/nolist/one"
 
 section
+### prune respects :when ----------------------------------------------------
+# A backend :when refuses does not belong on this machine now, so --prune must
+# not remove what it lists.
+cat > "$cfg/backends/whenprune.lisp" <<'LISP'
+(defbackend whenprune
+  :when (lambda (statement) (declare (ignore statement)) nil)
+  :list "printf 'stray\\n'"
+  :revert "echo removed >> \"$HOME/whenprune.log\"")
+LISP
+: > "$cfg/config.lisp"
+run sync --prune --no-record --backend-dir "$cfg/backends"
+expect_code "a prune of a :when-refused backend succeeds" 0
+expect_no_file "and removes nothing from it" "$home/whenprune.log"
+
+section
 ### the guard is on by default ----------------------------------------------
 mkdir -p "$home/pool"
 i=1
@@ -1217,6 +1232,10 @@ LISP
 printf '(oneway "x")\n' > "$cfg/config.lisp"
 run sync
 printf '\n' > "$cfg/config.lisp"
+run check
+expect_code "check on an orphan with no revert exits 0" 0
+expect_in   "check says a backend with no revert will be forgotten" "[forg]"
+expect_not_in "check does not promise a removal the backend cannot do" "[orph]"
 run sync
 expect_in   "a backend with no revert is forgotten, not failed" "[forg]"
 expect_code "and that is not a failure" 0
@@ -1305,6 +1324,13 @@ run sync
 run forget mark a
 expect_code "forget runs as a verb" 0
 expect_in   "and says it left the thing installed" "forgot mark a"
+cat > "$cfg/config.lisp" <<'LISP'
+(dir "~/marks/tilde-owned")
+LISP
+run sync --backend-dir "$cfg/backends"
+run forget dir "~/marks/tilde-owned"
+expect_code "forget runs on a ~ path" 0
+expect_in   "and expands ~ the way the config did" "forgot dir $home/marks/tilde-owned"
 : > "$cfg/config.lisp"
 run sync
 expect_code "a forgotten line is not an orphan" 0
@@ -1368,6 +1394,16 @@ expect_in   "and the page says what it does" "Claim an entry in the record"
 : > "$cfg/config.lisp"
 run sync
 expect_no_file "a claimed line, deleted, is removed" "$home/marks/byhand"
+
+mkdir -p "$home/marks"; : > "$home/marks/byhand-tilde"
+printf '(mark "~/marks/byhand-tilde")\n' > "$cfg/config.lisp"
+run claim mark "~/marks/byhand-tilde"
+expect_code "claim runs on a ~ path" 0
+run sync
+expect_file "a claimed ~ path is still declared, so it stays" "$home/marks/byhand-tilde"
+: > "$cfg/config.lisp"
+run sync
+expect_no_file "and a claimed ~ path is removed when its line is deleted" "$home/marks/byhand-tilde"
 
 section
 ### :before-sync: the plan, and a veto before anything runs ----------------

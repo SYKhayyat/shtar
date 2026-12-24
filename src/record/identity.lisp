@@ -10,7 +10,7 @@
 (defun spoken-key (backend args)
   "BACKEND ARGS as typed in a shell or a config, as the key the record uses."
   (cons (string-downcase (string backend))
-        (mapcar (lambda (arg) (if (stringp arg) arg (string-downcase (string arg))))
+        (mapcar (lambda (arg) (if (stringp arg) (home-expand arg) (string-downcase (string arg))))
                 args)))
 
 (defun make-entry (statement &key owned lock)
