@@ -57,6 +57,17 @@ else
     sed -n '1,4p' "$tmp/drop2.out"; cat "$tmp/cfg/config.lisp"
 fi
 
+printf '(dir "~/shared")\n' > "$tmp/cfg/extra.lisp"
+printf '(include "edit")\n(include "extra")\n(dir "~/shared")\n' > "$tmp/cfg/config.lisp"
+"$shtar" sync --dir "$tmp/cfg" --backend-dir "$tmp/cfg/backends" > /dev/null 2>&1
+"$shtar" drop dir '~/shared' --dir "$tmp/cfg" --backend-dir "$tmp/cfg/backends" > "$tmp/drop4.out" 2>&1
+if [ $? -eq 0 ] && [ -d "$HOME/shared" ]; then
+    ok "edit drop keeps a declaration an included file still makes"
+else
+    bad "edit drop keeps a declaration an included file still makes"
+    sed -n '1,5p' "$tmp/drop4.out"
+fi
+
 printf '(include "edit")\n' | "$shtar" drop dir x --dir "$tmp/cfg" --config - > "$tmp/drop3.out" 2>&1
 code=$?
 if [ "$code" != 4 ] && grep -q "needs a config file" "$tmp/drop3.out"; then
@@ -80,6 +91,17 @@ else
 fi
 SHTAR_GUARD=off "$shtar" sync --dir "$tmp/cfg" > /dev/null 2>&1
 if [ ! -d "$HOME/g1" ] && [ ! -d "$HOME/g2" ]; then ok "and SHTAR_GUARD=off lets it through once"; else bad "and SHTAR_GUARD=off lets it through once"; fi
+printf '(include "guard")\n(setf *guard-limit* nil)\n(push "dir ~/keep" *protected*)\n(dir "~/keep")\n' > "$tmp/cfg/config.lisp"
+"$shtar" sync --dir "$tmp/cfg" --backend-dir "$tmp/cfg/backends" > /dev/null 2>&1
+printf '(include "guard")\n(setf *guard-limit* nil)\n(push "dir ~/keep" *protected*)\n' > "$tmp/cfg/config.lisp"
+"$shtar" sync --dir "$tmp/cfg" --backend-dir "$tmp/cfg/backends" > "$tmp/guard2.out" 2>&1
+code=$?
+if [ "$code" = 3 ] && grep -q "which \*protected\* names" "$tmp/guard2.out" && [ -d "$HOME/keep" ]; then
+    ok "guard protection written with ~ matches the expanded removal"
+else
+    bad "guard protection written with ~ matches the expanded removal (exit $code)"
+    sed -n '1,4p' "$tmp/guard2.out"
+fi
 
 # history: a kept generation names what was added.
 printf '(include "history")\n(dir "~/h1")\n' > "$tmp/cfg/config.lisp"

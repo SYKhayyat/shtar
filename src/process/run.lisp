@@ -38,7 +38,8 @@ timed-out-p. A watchdog in this thread, not a second one: one stack to read."
   (let ((out (make-string-output-stream)))
     (let ((process (spawn command out out :wait nil)))
       (unwind-protect (timed-result out process seconds)
-        (abandon process)))))
+        (abandon process)
+        (ignore-errors (sb-ext:process-close process))))))
 
 (defun timed-result (out process seconds)
   (let ((timed-out (await-deadline process seconds)))

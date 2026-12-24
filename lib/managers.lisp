@@ -32,20 +32,17 @@ they are tried. Set it in the config to change the order or the set.")
           *chosen* (or (car (find-if #'manager-here-p *managers*)) (caar *managers*))))
   *chosen*)
 
-(defun manager-option (options)
-  "The first KEY VALUE pair in OPTIONS whose KEY names a manager: (values key value)."
+(defun manager-rename (manager options)
+  "The package name OPTIONS gives for MANAGER, or NIL."
   (loop for (key value) on options by #'cddr
-        when (and (keywordp key)
-                  (member (symbol-name key) (manager-names) :test #'string-equal))
-          return (values (symbol-name key) value)))
+        when (and (keywordp key) (string-equal (symbol-name key) manager))
+          return value))
 
 (defun manager-of (name options)
   "Values: the manager for THIS line, and the package name it knows it by."
-  (let ((via (getf options :via)))
-    (if via
-        (values (string via) name)
-        (multiple-value-bind (manager package) (manager-option options)
-          (if manager (values manager package) (values (chosen-manager) name))))))
+  (let ((manager (or (let ((via (getf options :via))) (and via (string via)))
+                     (chosen-manager))))
+    (values manager (or (manager-rename manager options) name))))
 
 (defun declare-with (manager package)
   (let ((symbol (find-symbol (string-upcase manager) :shtar-user)))

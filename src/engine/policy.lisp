@@ -34,8 +34,8 @@ the config takes effect on the next run."
         when (or (eq (result-state result) :orphan)
                  (and (eq (result-state result) :missing)
                       (stmt-inverted (result-stmt result))))
-          collect (format nil "~a~{ ~a~}" (stmt-backend (result-stmt result))
-                          (mapcar #'arg-string (stmt-args (result-stmt result))))))
+          collect (shtar.text:home-fold (format nil "~a~{ ~a~}" (stmt-backend (result-stmt result))
+                                                (mapcar #'arg-string (stmt-args (result-stmt result)))))))
 
 (defun guard (statements prune)
   "Stop a sync that would remove too much; SHTAR_GUARD=off lets one through."
@@ -44,7 +44,7 @@ the config takes effect on the next run."
 
 (defun guard-answer (plan)
   (let* ((removals (guard-removals plan))
-         (protected (intersection removals *protected* :test #'string=)))
+         (protected (intersection removals (mapcar #'shtar.text:home-fold *protected*) :test #'string=)))
     (cond (protected
            (format nil "it would remove ~{~a~^, ~}, which *protected* names. SHTAR_GUARD=off lets one run through"
                    protected))

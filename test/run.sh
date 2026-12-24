@@ -725,6 +725,12 @@ printf 'changed\n' > "$tmp/source.txt"
 run sync
 expect_code "editing the source reconverges" 0
 expect_in   "and the changed copy is a change" "[chg ]"
+rm -f "$home/native/copy"; mkdir "$home/native/copy"
+printf '(include "native-paths")\n' > "$cfg/config.lisp"
+run sync --backend-dir "$cfg/backends"
+expect_code "a native file removal that cannot unlink the path fails" 1
+expect_in   "and the failed removal is reported" "[FAIL]"
+if [ -d "$home/native/copy" ]; then ok "and the path it could not unlink is still there"; else bad "and the path it could not unlink is still there"; fi
 
 section
 ### ordering mistakes and :parallel ---------------------------------------
@@ -1444,6 +1450,14 @@ expect_code "a protected removal stops even with no count limit" 3
 expect_in   "a protected removal is refused at any count" "which *protected* names"
 expect_in   "and it says SHTAR_GUARD=off lets one run through" "SHTAR_GUARD=off lets one run through"
 expect_file "and kept" "$home/marks/keep"
+printf '(include "guard")\n(setf *guard-limit* nil)\n(push "dir ~/keep" *protected*)\n(dir "~/keep")\n' > "$cfg/config.lisp"
+run sync --backend-dir "$cfg/backends"
+expect_code "a tilde-protected directory syncs" 0
+printf '(include "guard")\n(setf *guard-limit* nil)\n(push "dir ~/keep" *protected*)\n' > "$cfg/config.lisp"
+run sync --backend-dir "$cfg/backends"
+expect_code "a protection written with ~ refuses the expanded removal" 3
+expect_in   "and the refusal names the protected removal" "which *protected* names"
+if [ -d "$home/keep" ]; then ok "and the tilde-protected directory is kept"; else bad "and the tilde-protected directory is kept"; fi
 printf '(include "nonesuch")\n' > "$cfg/config.lisp"
 run check
 expect_code "an include found nowhere is a config error" 2
@@ -1486,6 +1500,22 @@ if grep -qF '(mark "c")' "$cfg/config.lisp"; then bad "drop deletes the line"; e
 expect_no_file "and the sync removes it" "$home/marks/c"
 run drop mark zz
 expect_in   "dropping a line that is not there says so" "no line"
+cp "$cfg/config.lisp" "$tmp/edit-before.lisp"
+run add nosuchbackend x --backend-dir "$cfg/backends"
+expect_code "add refuses a backend that does not exist" 2
+if cmp -s "$tmp/edit-before.lisp" "$cfg/config.lisp"; then
+    ok "and an unknown backend leaves the config untouched"
+else
+    bad "and an unknown backend leaves the config untouched"
+fi
+run add list x --backend-dir "$cfg/backends"
+expect_code "add refuses a CL function that is not a backend" 2
+if cmp -s "$tmp/edit-before.lisp" "$cfg/config.lisp"; then ok "and a CL function leaves the config untouched"; else bad "and a CL function leaves the config untouched"; fi
+run add dir --backend-dir "$cfg/backends"
+expect_code "add refuses a statement the reader would reject" 2
+if cmp -s "$tmp/edit-before.lisp" "$cfg/config.lisp"; then ok "and a rejected statement leaves the config untouched"; else bad "and a rejected statement leaves the config untouched"; fi
+run check --backend-dir "$cfg/backends"
+expect_code "and the config still reads after the refusals" 0
 
 section
 ### managers: one line, whichever manager this machine has -----------------
@@ -1510,6 +1540,16 @@ expect_file "an explicit :via is obeyed" "$home/marks/beta"
 expect_file "a manager can name the package differently" "$home/marks/delta"
 run check
 expect_code "and the lines read back as ordinary statements" 0
+cat > "$cfg/config.lisp" <<'LISP'
+(include "managers")
+(setf *managers* '((nosuchmanager "no-such-program-xyz") (mark "test")))
+(pkg "omega" :nosuchmanager "renamed")
+(pkg "sigma" :nosuchmanager "zzz" :mark "sigma-renamed")
+LISP
+run sync --backend-dir "$cfg/backends"
+expect_code "a rename under a missing manager does not choose that manager" 0
+expect_file "the package is declared by the manager that is here" "$home/marks/omega"
+expect_file "and the rename for the chosen manager is the one used" "$home/marks/sigma-renamed"
 
 # A manager this machine does not have, whose backend is defined: the line is
 # declared and skipped, so one file still serves a machine that lacks it.
@@ -1579,6 +1619,13 @@ run sync
 expect_code "a command backend over :timeout fails rather than hanging" 1
 expect_in   "and says it timed out" "timed out"
 if wait_for "$home/survived" 20; then bad "the command it abandoned was stopped with it"; else ok "the command it abandoned was stopped with it"; fi
+if command -v sbcl >/dev/null 2>&1; then
+    if sbcl --noinform --non-interactive --disable-debugger --load "$root/test/process-test.lisp" > "$tmp/process.out" 2>&1; then
+        ok "a timed-out process is closed, not leaked"
+    else
+        bad "a timed-out process is closed, not leaked"; sed -n '1,6p' "$tmp/process.out"
+    fi
+fi
 
 section
 ### a manager this machine does not have is a skip --------------------------

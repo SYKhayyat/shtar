@@ -44,6 +44,7 @@ comments skipped, so a site names the form's line, not the blank line before it.
 (defun eval-guarded (form)
   (handler-case (eval form)
     (shtar-error (condition) (error condition))
-    (error (condition)
+    (sb-sys:interactive-interrupt (condition) (error condition))
+    (serious-condition (condition)
       (fail 'config-error "~a~%    ~a~@[~%    ~a~]"
             (short form 100) condition (hint condition)))))

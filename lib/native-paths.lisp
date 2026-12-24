@@ -66,10 +66,17 @@
         t)
     (error () nil)))
 
+(defun np-present-p (path)
+  "Is PATH there at all, a dangling symlink included?"
+  (handler-case (progn (sb-posix:lstat path) t)
+    (error () nil)))
+
 (defun np-remove (arg)
   "`rm -f': gone, or never there, is success either way."
-  (ignore-errors (delete-file (arg-string arg)))
-  t)
+  (let ((path (arg-string arg)))
+    (or (not (np-present-p path))
+        (handler-case (progn (delete-file path) t)
+          (error () nil)))))
 
 (defun np-link-target (arg)
   "What ARG points at, or NIL when it is not a symlink."

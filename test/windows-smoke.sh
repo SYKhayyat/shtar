@@ -90,6 +90,37 @@ if sh "$root/test/backends.sh" > "$tmp/backends.log" 2>&1; then
 else
     bad "the stub backend tests pass"; tail -20 "$tmp/backends.log"
 fi
+# Same promises on Windows: reader depth, config errors, edit validation, managers, guard.
+awk 'BEGIN{s="";for(i=0;i<20000;i++)s=s "(";for(i=0;i<20000;i++)s=s ")";print "#;x " s}' > "$win_tmp/discard.lisp"
+run "a deeply nested discarded form is a config error" 2 check --dir "$cfg" --config "$win_tmp/discard.lisp" --backend-dir "$cfg/backends"
+printf '(sb-ext:with-timeout 0.01 (loop))\n' > "$win_tmp/timeout-form.lisp"
+run "a timed-out config form is a config error" 2 check --dir "$cfg" --config "$win_tmp/timeout-form.lisp" --backend-dir "$cfg/backends"
+
+mcfg=$win_tmp/mcfg
+mkdir -p "$mcfg/backends" "$mcfg/lib"
+cp "$root/lib/managers.lisp" "$mcfg/lib/"
+cp "$root/lib/guard.lisp" "$mcfg/lib/"
+cp "$root/backends/mark.lisp" "$mcfg/backends/"
+cp "$root/backends/dir.lisp" "$mcfg/backends/"
+cat > "$mcfg/config.lisp" <<'LISP'
+(include "managers")
+(setf *managers* '((nosuchmanager "no-such-program-xyz") (mark "test")))
+(pkg "omega" :nosuchmanager "renamed")
+LISP
+out=$(shtar sync --dir "$mcfg" --backend-dir "$mcfg/backends" --lib-dir "$mcfg/lib" 2>&1); code=$?
+if [ "$code" = 0 ] && [ -f "$HOME/marks/omega" ]; then ok "a rename under a missing manager uses the manager that is here"; else bad "a rename under a missing manager uses the manager that is here"; printf '%s\n' "$out" | head -4; fi
+
+printf '(include "edit")\n' > "$mcfg/config.lisp"
+cp "$root/lib/edit.lisp" "$mcfg/lib/"
+cp "$mcfg/config.lisp" "$win_tmp/edit-before.lisp"
+out=$(shtar add notabackend x --dir "$mcfg" --backend-dir "$mcfg/backends" --lib-dir "$mcfg/lib" 2>&1); code=$?
+if [ "$code" = 2 ] && cmp -s "$win_tmp/edit-before.lisp" "$mcfg/config.lisp"; then ok "add refuses an unknown backend and leaves the config untouched"; else bad "add refuses an unknown backend and leaves the config untouched (exit $code)"; printf '%s\n' "$out" | head -4; fi
+
+printf '(include "guard")\n(setf *guard-limit* nil)\n(push "dir ~/wkeep" *protected*)\n(dir "~/wkeep")\n' > "$mcfg/config.lisp"
+out=$(shtar sync --dir "$mcfg" --backend-dir "$mcfg/backends" --lib-dir "$mcfg/lib" 2>&1); code=$?
+printf '(include "guard")\n(setf *guard-limit* nil)\n(push "dir ~/wkeep" *protected*)\n' > "$mcfg/config.lisp"
+out=$(shtar sync --dir "$mcfg" --backend-dir "$mcfg/backends" --lib-dir "$mcfg/lib" 2>&1); code=$?
+if [ "$code" = 3 ] && [ -d "$HOME/wkeep" ]; then ok "guard protection written with ~ matches the expanded removal"; else bad "guard protection written with ~ matches the expanded removal (exit $code)"; printf '%s\n' "$out" | head -4; fi
 
 hermetic_check || FAIL=$((FAIL + 1))
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
