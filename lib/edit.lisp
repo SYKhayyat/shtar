@@ -20,12 +20,25 @@
     (print-results results)
     (summary-line results)))
 
+(defun add-check (backend args)
+  "Record (BACKEND ARGS...) only when it is a declaration the reader accepts."
+  (let ((symbol (find-symbol (string-upcase backend) :shtar-user)))
+    (unless (and symbol (fboundp symbol)
+                 (eq (symbol-package symbol) (find-package :shtar-user)))
+      (shtar.conditions:fail 'shtar.conditions:config-error
+                             "~(~a~) is not a backend here, so add cannot use it" backend))
+    (let ((found (shtar.backend:find-backend backend)))
+      (dolist (action '(:check :apply :revert))
+        (shtar.run:command-for found action args))
+      (apply symbol args)
+      (shtar.backend:check-statement-arity (statements)))))
+
 (defun add (backend &rest args)
   (cond ((null (config-path)) "add needs a config file, not standard input")
         ((member (edit-line backend args) (edit-lines) :test #'string=)
          (format nil "~a is already in ~a" (edit-line backend args) (config-path)))
-        (t (edit-write (append (edit-lines) (list (edit-line backend args))))
-           (apply (find-symbol (string-upcase backend) :shtar-user) args)
+        (t (add-check backend args)
+           (edit-write (append (edit-lines) (list (edit-line backend args))))
            (edit-sync (statements)))))
 
 (defun drop (backend &rest args)
@@ -46,29 +59,26 @@
   (let ((text (string-trim " " line))
         (forms (list args
                      (mapcar #'arg-string args)
-                     (mapcar #'home-fold args))))
+                     (mapcar #'shtar.text:home-fold args))))
     (member text (mapcar (lambda (form) (edit-line backend form)) forms)
             :test #'string=)))
-
-(defun home-fold (arg)
-  "ARG with this machine's home prefix folded back to ~, so a line written
-that way is the same line as the expanded one."
-  (let ((text (arg-string arg))
-        (base (concatenate 'string (home) "/")))
-    (cond ((string= text (home)) "~")
-          ((and (>= (length text) (length base))
-                (string= text base :end1 (length base) :end2 (length base)))
-           (concatenate 'string "~/" (subseq text (length base))))
-          (t text))))
 
 (defun drop-missing (backend args)
   (format nil "no line ~a in ~a (drop matches the line exactly)"
           (edit-line backend args) (config-path)))
 
+(defun same-file-p (left right)
+  "Do LEFT and RIGHT name the same file, when both exist?"
+  (let ((a (and left (probe-file left)))
+        (b (and right (probe-file right))))
+    (and a b (string= (namestring a) (namestring b)))))
+
 (defun drop-statements (backend args)
-  "STATEMENTS without the ones BACKEND ARGS names, comparing expanded args."
-  (let ((wanted (mapcar #'arg-string args)))
+  "STATEMENTS from the edited config without BACKEND ARGS, comparing expanded args."
+  (let ((wanted (mapcar #'arg-string args))
+        (file (config-path)))
     (remove-if (lambda (s)
-                 (and (string-equal (statement-backend s) backend)
+                 (and (same-file-p (car (stmt-site s)) file)
+                      (string-equal (statement-backend s) backend)
                       (equal (mapcar #'arg-string (statement-args s)) wanted)))
                (statements))))

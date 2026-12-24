@@ -8,7 +8,7 @@ from `your config is wrong' from `the machine refused' from `shtar broke'."
     (config-error (condition) (report-error condition) 2)
     (backend-error (condition) (report-error condition) 2)
     (shtar-error (condition) (report-error condition) 3)
-    (error (condition) (report-error condition) 4)))
+    (serious-condition (condition) (report-error condition) 4)))
 
 (defun interrupted ()
   (format *error-output*

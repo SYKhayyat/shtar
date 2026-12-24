@@ -1,9 +1,9 @@
 ;;;; How deep the reader would have to go, measured before it goes there.
 ;;;;
-;;;; The Lisp reader recurses on the stack, so a file of twenty thousand nested
-;;;; parentheses exhausts it and takes the process with it. One pass counts
-;;;; parentheses outside strings and comments, so the refusal is a config error
-;;;; instead of a crash.
+;;;; The Lisp reader recurses on the stack: twenty thousand nested parentheses
+;;;; exhaust it and take the process with it. One pass counts parentheses outside
+;;;; strings, comments and escapes, and the quote prefixes the reader also recurses
+;;;; over, so the refusal is a config error instead of a crash.
 
 (in-package :shtar.reader)
 
@@ -11,52 +11,45 @@
   "Deepest parenthesis nesting a config or a record may have.")
 
 (defun too-deep-p (text)
-  "Does TEXT nest parentheses deeper than *max-depth*, outside strings/comments?"
+  "Would TEXT make the reader recurse deeper than *max-depth*?"
   (> (text-depth text) *max-depth*))
 
-(defun text-depth (text)
-  "The deepest parenthesis nesting in TEXT, skipping strings and comments."
-  (let ((depth 0) (top 0) (i 0))
-    (loop while (< i (length text))
-          do (multiple-value-setq (i depth) (depth-step text i depth))
-             (setf top (max top depth)))
-    top))
-
-(defun depth-step (text i depth)
-  "Values: where to read next and the depth after the lexeme at I."
-  (let ((char (char text i)))
-    (cond ((depth-comment-start-p text i) (values (depth-skip-comment text i) depth))
-          ((char= char #\") (values (depth-skip-string text i) depth))
-          ((depth-escaped-char-start-p text i) (values (min (+ i 3) (length text)) depth))
-          ((char= char #\() (values (1+ i) (1+ depth)))
-          ((char= char #\)) (values (1+ i) (max 0 (1- depth))))
-          (t (values (1+ i) depth)))))
-
+(defun depth-two-char-p (text i a b)
+  (and (< (1+ i) (length text)) (char= (char text i) a) (char= (char text (1+ i)) b)))
+(defun depth-quote-p (text i)
+  (or (member (char text i) '(#\' #\` #\,) :test #'char=) (depth-two-char-p text i #\# #\')))
 (defun depth-comment-start-p (text i)
-  "Does a comment start at I: ; or #| ?"
-  (let ((char (char text i)))
-    (or (char= char #\;)
-        (and (char= char #\#) (< (1+ i) (length text))
-             (char= (char text (1+ i)) #\|)))))
-
-(defun depth-skip-comment (text i)
-  "The index just past the comment that starts at I."
-  (if (char= (char text i) #\;)
-      (or (position #\Newline text :start i) (length text))
-      (let ((end (search "|#" text :start2 (+ i 2))))
-        (if end (+ end 2) (length text)))))
-
-(defun depth-escaped-char-start-p (text i)
-  "Is #\\ at I the start of a character literal?"
-  (and (char= (char text i) #\#) (< (1+ i) (length text))
-       (char= (char text (1+ i)) #\\)))
-
-(defun depth-skip-string (text i)
-  "The index just past the string that opens at I."
+  (or (char= (char text i) #\;) (depth-two-char-p text i #\# #\|)))
+(defun depth-skip-block (text i)
+  (let ((j (+ i 2)) (level 1) (n (length text)))
+    (loop while (< j n) for a = (char text j) for b = (and (< (1+ j) n) (char text (1+ j)))
+          do (cond ((and b (char= a #\#) (char= b #\|)) (incf level) (incf j 2))
+                   ((and b (char= a #\|) (char= b #\#)) (decf level) (incf j 2) (when (zerop level) (return j)))
+                   (t (incf j)))
+          finally (return j))))
+(defun depth-skip-delimited (text i end)
   (let ((j (1+ i)) (n (length text)))
-    (loop while (< j n)
-          for char = (char text j)
+    (loop while (< j n) for char = (char text j)
           do (cond ((char= char #\\) (incf j 2))
-                   ((char= char #\") (return (1+ j)))
+                   ((char= char end) (return (1+ j)))
                    (t (incf j)))
           finally (return n))))
+(defun depth-skip-comment (text i)
+  (if (char= (char text i) #\;) (or (position #\Newline text :start i) (length text))
+      (depth-skip-block text i)))
+
+(defun text-depth (text)
+  "The deepest reader recursion in TEXT, skipping strings, comments and escapes."
+  (let ((depth 0) (top 0) (pending 0) (stack '()) (i 0) (n (length text)))
+    (loop while (< i n) for c = (char text i)
+          do (cond
+               ((depth-two-char-p text i #\# #\\) (setf top (max top (+ depth pending)) pending 0 i (min (+ i 3) n)))
+               ((depth-two-char-p text i #\# #\;) (incf i 2))
+               ((depth-comment-start-p text i) (setf i (depth-skip-comment text i)))
+               ((member c '(#\" #\|) :test #'char=) (setf top (max top (+ depth pending)) pending 0 i (depth-skip-delimited text i c)))
+               ((depth-quote-p text i) (incf pending) (setf top (max top (+ depth pending))) (setf i (+ i (if (and (char= c #\#) (< (1+ i) n)) 2 1))))
+               ((member c '(#\Space #\Tab #\Newline #\Return #\Page) :test #'char=) (incf i))
+               ((char= c #\() (push pending stack) (incf depth (1+ pending)) (setf pending 0 top (max top depth) i (1+ i)))
+               ((char= c #\)) (when stack (decf depth (1+ (pop stack)))) (setf depth (max 0 depth) pending 0 top (max top depth) i (1+ i)))
+               (t (setf top (max top (+ depth pending)) pending 0) (incf i))))
+    top))
