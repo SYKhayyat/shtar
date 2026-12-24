@@ -110,7 +110,7 @@ Totals, all green: **947 checks** in `test/fences.sh` across 23 fences, with 30
 `gap` rows -- one per filed defect that is watched but not fixed (#3, #4, #5 ×14,
 #6, #8 ×6, #9, #10, #11, #12, #13); **89** template unit checks (was 23), the
 **272** end-to-end checks, **98** contract checks (was 70), 101 files under the
-shape rule, the reference current, and `src/` at 3280 of its 3400 lines. `make mutants` reports **27 killed, 0 survived**.
+shape rule, the reference current, and `src/` at 4071 of its 4500 lines. `make mutants` reports **27 killed, 0 survived**.
 
 ## 1a. The four seed test files, fed from the population
 

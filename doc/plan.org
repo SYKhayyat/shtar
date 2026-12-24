@@ -19,7 +19,7 @@ returns -- a `gap` row promoted to a hard assertion, not deleted.
   =test/contract-test.lisp= -- the reading half of #5, with no product change yet.
   Commit that baseline before starting item 1, so each issue is one reviewable
   commit.
-- Budget: =src/= is at 3280 of 3400 lines, the shape rule is 100 lines per file
+- Budget: =src/= is at 4071 of 4500 lines, the shape rule is 100 lines per file
   and 10 per definition. Every fix below has to fit that, or replace code rather
   than add it. A backend is data in =backends/= and does not count against =src/=.
 

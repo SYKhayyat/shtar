@@ -25,13 +25,17 @@ case, a number is printed. Anything else is a mistake in the config."
              "an argument must be a string, a symbol or a number, got ~s" arg))))
 
 (defun home-fold (arg)
-  (let ((text (arg-string arg)) (base (concatenate 'string (home) "/")) (out (make-string-output-stream)))
+  (let ((text (arg-string arg))
+        (base (concatenate 'string (home) "/"))
+        (out (make-string-output-stream)))
     (loop with at = 0
           for hit = (search base text :start2 at)
           do (write-string text out :start at :end (or hit (length text)))
              (if hit
-                 (progn (write-string "~/" out) (setf at (+ hit (length base))))
+                 (progn (write-string "~/" out)
+                        (setf at (+ hit (length base))))
                  (return (if (string= text (home)) "~" (get-output-stream-string out)))))))
+
 (defun name-base (name)
   "NAME without its architecture qualifier, if it has one."
   (let ((colon (position #\: name)))
