@@ -43,7 +43,7 @@ the config takes effect on the next run."
     (guard-answer (removal-plan statements prune))))
 
 (defun guard-answer (plan)
-  (let* ((removals (guard-removals plan))
+  (let* ((removals (remove-duplicates (guard-removals plan) :test #'string= :from-end t))
          (protected (intersection removals (mapcar #'shtar.text:home-fold *protected*) :test #'string=)))
     (cond (protected
            (format nil "it would remove ~{~a~^, ~}, which *protected* names. SHTAR_GUARD=off lets one run through"

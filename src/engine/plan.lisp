@@ -14,7 +14,8 @@ as :orphan. A removal is an :orphan, or :missing on an inverted statement."
 (defun removal-plan (statements prune)
   "What a sync would remove, checking only statements that can be removals."
   (append (mapcar (lambda (statement) (make-result statement :orphan nil))
-                  (classify-orphans statements (record-entries)))
+                  (remove-if-not (lambda (s) (applies-p (find-backend (stmt-backend s)) s))
+                                 (classify-orphans statements (record-entries))))
           (when prune (prune-plan statements))
           (let ((inverted (remove-if-not #'stmt-inverted statements)))
             (when inverted (check-statements inverted (record-entries))))))

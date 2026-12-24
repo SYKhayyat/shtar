@@ -18,7 +18,8 @@
 (defun edit-sync (statements)
   (let ((results (sync-all statements)))
     (print-results results)
-    (summary-line results)))
+    (summary-line results)
+    (if (plusp (shtar.report:failed-count results)) 1 0)))
 
 (defun add-check (backend args)
   "Record (BACKEND ARGS...) only when it is a declaration the reader accepts."

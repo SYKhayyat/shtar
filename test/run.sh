@@ -1323,6 +1323,12 @@ rm -f "$home/ver/tool"
 run sync
 expect_file_in "a reinstall is handed the lock as SHTAR_LOCK" "$home/ver/tool" "2.0"
 
+rm -f "$home/ver/tool"
+run emit sh
+printf '%s\n' "$out" > "$home/emitted-lock.sh"
+sh "$home/emitted-lock.sh" >/dev/null 2>&1
+expect_file_in "the emitted script carries the recorded SHTAR_LOCK too" "$home/ver/tool" "2.0"
+
 cat > "$cfg/backends/badlock.lisp" <<'LISP'
 (defbackend badlock :check "true" :lock t)
 LISP
@@ -1800,5 +1806,138 @@ if [ "$code" = 130 ]; then ok "an interrupt exits 130"; else bad "an interrupt e
 if grep -qF "Backtrace" "$home/int.log"; then bad "an interrupt is one line, not a backtrace"; else ok "an interrupt is one line, not a backtrace"; fi
 : > "$home/gate-open"      # if the tree survived, this lets it write the marker
 if wait_for "$home/after-interrupt" 20; then bad "the command it was running was stopped"; else ok "the command it was running was stopped"; fi
+
+section
+### rollback and edit report a failed sync in their exit code ---------------
+cp -r "$root/lib" "$cfg/"
+cat > "$cfg/backends/failer.lisp" <<'LISP'
+(defbackend failer
+  :check  "test -f \"$HOME/fail/\"{1}"
+  :apply  "test -f \"$HOME/allow\" && mkdir -p \"$HOME/fail\" && : > \"$HOME/fail/\"{1}"
+  :revert "rm -f \"$HOME/fail/\"{1}")
+LISP
+printf '(include "history")\n(failer "a")\n' > "$cfg/config.lisp"
+: > "$home/allow"
+run sync
+expect_file "the failer fixture installed its first statement" "$home/fail/a"
+printf '(include "history")\n(failer "a")\n(mark "b")\n' > "$cfg/config.lisp"
+run sync
+rm -f "$home/fail/a" "$home/allow"
+run rollback 1
+expect_code "rollback exits non-zero when its sync failed" 1
+expect_in   "and the failure is reported" "[FAIL]"
+printf '(include "edit")\n' > "$cfg/config.lisp"
+run add failer x
+expect_code "add exits non-zero when the sync it ran failed" 1
+
+section
+### a recorded orphan that --prune also lists is counted once ---------------
+cat > "$cfg/backends/pool.lisp" <<'LISP'
+(defbackend pool
+  :check  "test -f \"$HOME/pool/\"{1}"
+  :list   "ls \"$HOME/pool\" 2>/dev/null"
+  :revert "rm -f \"$HOME/pool/\"{1}"
+  :apply  "mkdir -p \"$HOME/pool\" && : > \"$HOME/pool/\"{1}")
+LISP
+printf '(pool "alpha")\n' > "$cfg/config.lisp"
+run sync
+printf '(setf *guard-limit* 1)\n' > "$cfg/config.lisp"
+run sync --prune --backend-dir "$cfg/backends"
+expect_code "one orphan listed twice is one removal" 0
+expect_no_file "and it is removed" "$home/pool/alpha"
+
+section
+### the guard ignores an orphan its backend :when declines ----------------
+cat > "$cfg/backends/conditional.lisp" <<'LISP'
+(defbackend conditional
+  :check  "test -f \"$HOME/conditional/\"{1}"
+  :apply  "mkdir -p \"$HOME/conditional\" && : > \"$HOME/conditional/\"{1}"
+  :revert "rm -f \"$HOME/conditional/\"{1}"
+  :when   conditional-on)
+LISP
+printf '(conditional "thing")\n(defun conditional-on (statement) (declare (ignore statement)) t)\n' > "$cfg/config.lisp"
+run sync
+printf '(setf *protected* (list "conditional thing"))\n(defun conditional-on (statement) (declare (ignore statement)) nil)\n' > "$cfg/config.lisp"
+run sync
+expect_code "a declined orphan is not guarded" 0
+expect_in   "sync skips it" "skipped: :when said not here"
+expect_file "and leaves it" "$home/conditional/thing"
+
+section
+### prune takes things out in reverse :after order -------------------------
+cat > "$cfg/backends/base.lisp" <<'LISP'
+(defbackend base
+  :check "true"
+  :list "printf 'b\n'"
+  :revert "echo base >> \"$HOME/prune-order.log\"")
+LISP
+cat > "$cfg/backends/tool.lisp" <<'LISP'
+(defbackend tool
+  :after (base)
+  :check "true"
+  :list "printf 't\n'"
+  :revert "echo tool >> \"$HOME/prune-order.log\"")
+LISP
+: > "$cfg/config.lisp"
+run sync --prune --no-record --backend-dir "$cfg/backends"
+expect_code "prune with dependent backends succeeds" 0
+if [ "$(sed -n 1p "$home/prune-order.log" 2>/dev/null)" = tool ] && [ "$(sed -n 2p "$home/prune-order.log" 2>/dev/null)" = base ]; then
+    ok "prune removes dependents before what they depend on"
+else
+    bad "prune removes dependents before what they depend on ($(tr '\n' ' ' < "$home/prune-order.log" 2>/dev/null))"
+fi
+
+section
+### rollback names a backend the config no longer defines ------------------
+cp -r "$root/lib" "$cfg/"
+cat > "$cfg/config.lisp" <<'LISP'
+(include "history")
+(defbackend onceonly
+  :check  "test -f \"$HOME/onceonly/\"{1}"
+  :apply  "mkdir -p \"$HOME/onceonly\" && : > \"$HOME/onceonly/\"{1}")
+(onceonly "a")
+LISP
+run sync
+printf '(include "history")\n(mark "b")\n' > "$cfg/config.lisp"
+run sync
+run rollback 1
+expect_code "rollback refuses a generation whose backend is gone" 2
+expect_in   "and names the missing backend" "onceonly is not defined in this config"
+
+section
+### history does not invent a diff for the oldest kept record ---------------
+cp -r "$root/lib" "$cfg/"
+printf '(include "history")\n(include "edit")\n' > "$cfg/config.lisp"
+run add mark a
+run add mark b
+run add mark c
+run add mark d
+run add mark e
+run add mark f
+run history
+if printf '%s
+' "$out" | grep -q '^5: +'; then
+    bad "the oldest kept record is not shown as all additions"
+else
+    ok "the oldest kept record is not shown as all additions"
+fi
+expect_in "history still lists the oldest generation" "5: mark a"
+
+section
+### emit sh skips a completely absent manager ------------------------------
+cat > "$cfg/backends/ghost.lisp" <<'LISP'
+(defbackend ghost
+  :check "nosuch-ghost-check {1}"
+  :apply "nosuch-ghost-apply {1}")
+LISP
+printf '(ghost "x")\n' > "$cfg/config.lisp"
+run sync --no-record
+expect_code "sync skips a manager this machine does not have" 0
+expect_in   "and says why" "this machine has no nosuch-ghost-apply"
+run emit sh
+printf '%s
+' "$out" > "$home/ghost.sh"
+sh "$home/ghost.sh" >/dev/null 2>&1; code=$?
+expect_code "the emitted script skips it too" 0
 
 summary

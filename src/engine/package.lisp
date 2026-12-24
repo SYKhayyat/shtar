@@ -10,4 +10,4 @@
            #:result-lock
            #:check-all #:sync-all #:prune #:plan #:adopt
            #:*guard-limit* #:*protected*
-           #:layers-of #:applies-p))
+           #:layers-of #:applies-p #:entry-table #:recorded-lock))

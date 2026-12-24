@@ -36,9 +36,10 @@
   (applies-p (find-backend (stmt-backend statement)) statement))
 
 (defun write-one (out statement orphan)
-  (let ((label (statement-label statement)))
+  (let ((label (statement-label statement)) (lock (recorded-lock (entry-table (record-entries)) statement)))
     (when orphan
       (setf label (format nil "~a  (no longer in the file; shtar installed it)" label)))
+    (if lock (format out "export SHTAR_LOCK=~a~%" (sh-quote lock)) (format out "unset SHTAR_LOCK~%"))
     (guarded out statement label (if (stmt-inverted statement) :revert :apply))))
 (defun statement-label (statement)
   (format nil "~a ~a" (stmt-backend statement)

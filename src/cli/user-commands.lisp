@@ -17,7 +17,7 @@
 (defun call-config-function (symbol options)
   (let ((result (apply (symbol-function symbol) (getf options :positional))))
     (when (stringp result) (princ result) (terpri))
-    0))
+    (if (integerp result) result 0)))
 (defun unknown-command (verb)
   (format *error-output*
           "shtar: ~(~a~) is not a shtar verb, and the config defines no function by that name. Try --help.~%"

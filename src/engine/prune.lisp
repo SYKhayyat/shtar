@@ -27,7 +27,7 @@
 (defun prune-scan (statements)
   "Values: statements to revert, and results for skipped or failed backends."
   (let* ((declared (declared-table statements))
-         (parts (loop for name in (backend-names) collect (prune-part name declared))))
+         (parts (loop for name in (apply #'append (reverse (layers (backend-names)))) collect (prune-part name declared))))
     (values (loop for part in parts when (eq (car part) :left) append (cdr part))
             (loop for part in parts
                   when (member (car part) '(:skip :failed)) collect (cdr part)))))
