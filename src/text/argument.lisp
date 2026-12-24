@@ -29,9 +29,26 @@ case, a number is printed. Anything else is a mistake in the config."
   (let ((colon (position #\: name)))
     (if colon (subseq name 0 colon) name)))
 
-(defun same-name-p (a b)
-  "Do A and B name the same item: equal, or one bare and one architecture-qualified?
-Two different architectures are different names."
-  (or (string= a b)
-      (and (or (null (position #\: a)) (null (position #\: b)))
-           (string= (name-base a) (name-base b)))))
+(defun arch-of (name)
+  "The architecture qualifier of NAME, or NIL when NAME is bare."
+  (let ((colon (position #\: name)))
+    (and colon (subseq name (1+ colon)))))
+
+(defparameter *arch-names*
+  '((:x86-64 . "amd64") (:arm64 . "arm64") (:x86 . "i386") (:arm . "armhf")
+    (:ppc64 . "ppc64el") (:riscv64 . "riscv64") (:s390x . "s390x"))
+  "The Debian architecture name for each Lisp machine feature.")
+
+(defun native-architecture ()
+  "The architecture this machine's own packages carry, or NIL when unknown."
+  (loop for (feature . name) in *arch-names*
+        when (member feature *features*) return name))
+
+(defun same-name-p (declared listed)
+  "Does LISTED, an item the machine has, satisfy the declared name DECLARED?
+A bare name covers any architecture; a qualified one only itself and this machine's own."
+  (or (string= declared listed)
+      (and (string= (name-base declared) (name-base listed))
+           (or (null (arch-of declared))
+               (and (null (arch-of listed))
+                    (equal (arch-of declared) (native-architecture)))))))

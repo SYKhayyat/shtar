@@ -475,6 +475,32 @@ run check
 expect_code "a batch answer matches a declared name with its architecture" 0
 
 section
+### a bare listing stands for the native architecture only ------------------
+# apt's ${binary:Package} prints a native package bare. A declared foo:i386 is
+# another architecture, so a native foo must not count as it.
+
+cat > "$cfg/backends/nat.lisp" <<'LISP'
+(defbackend nat
+  :check "false"
+  :check-many "printf '%s\\n' zlib1g")
+LISP
+printf '(nat "zlib1g:i386")\n' > "$cfg/config.lisp"
+run check
+expect_code "a bare batch answer does not satisfy another architecture" 1
+expect_in   "and the foreign architecture is still missing" "[ -- ] nat     zlib1g:i386"
+
+cat > "$cfg/backends/natlist.lisp" <<'LISP'
+(defbackend natlist
+  :check  "true"
+  :list   "printf '%s\\n' zlib1g"
+  :revert "echo removed >> \"$HOME/pruned.log\"")
+LISP
+printf '(natlist "zlib1g:i386")\n' > "$cfg/config.lisp"
+run sync --prune --backend-dir "$cfg/backends"
+expect_code "prune with a foreign architecture declared succeeds" 0
+expect_file "prune removes a native item the file did not declare" "$home/pruned.log"
+
+section
 ### the shipped batch command stays under the command line -----------------
 # apt/pacman/brew hand the group to xargs in chunks: one argument list big
 # enough to fail execve would fail the whole batch into per-statement checks.
