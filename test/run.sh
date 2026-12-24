@@ -29,14 +29,14 @@ export XDG_CACHE_HOME=$tmp/cache      # compile once, not once per section
 # qualifies a name must use this one, and one that must stay foreign must not.
 native_arch=$(
     case $(uname -m) in
-        x86_64|amd64) echo amd64 ;;
-        aarch64|arm64) echo arm64 ;;
-        i?86) echo i386 ;;
-        armv7l|armv6l) echo armhf ;;
-        ppc64le) echo ppc64el ;;
-        riscv64) echo riscv64 ;;
-        s390x) echo s390x ;;
-        *) echo unknown ;;
+        (x86_64|amd64) echo amd64 ;;
+        (aarch64|arm64) echo arm64 ;;
+        (i?86) echo i386 ;;
+        (armv7l|armv6l) echo armhf ;;
+        (ppc64le) echo ppc64el ;;
+        (riscv64) echo riscv64 ;;
+        (s390x) echo s390x ;;
+        (*) echo unknown ;;
     esac
 )
 foreign_arch=i386
