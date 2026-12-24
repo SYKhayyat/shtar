@@ -24,6 +24,11 @@ case, a number is printed. Anything else is a mistake in the config."
     (t (fail 'config-error
              "an argument must be a string, a symbol or a number, got ~s" arg))))
 
+(defun home-fold-hit (out base hit)
+  "Write ~/ for a home prefix at HIT and return the next search start."
+  (write-string "~/" out)
+  (+ hit (length base)))
+
 (defun home-fold (arg)
   (let ((text (arg-string arg))
         (base (concatenate 'string (home) "/"))
@@ -32,8 +37,7 @@ case, a number is printed. Anything else is a mistake in the config."
           for hit = (search base text :start2 at)
           do (write-string text out :start at :end (or hit (length text)))
              (if hit
-                 (progn (write-string "~/" out)
-                        (setf at (+ hit (length base))))
+                 (setf at (home-fold-hit out base hit))
                  (return (if (string= text (home)) "~" (get-output-stream-string out)))))))
 
 (defun name-base (name)

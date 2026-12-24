@@ -30,7 +30,8 @@
      (:module "reader"
       :serial t
       :components ((:file "package") (:file "state") (:file "slurp")
-                   (:file "depth") (:file "form") (:file "hint") (:file "read-file")))
+                   (:file "depth") (:file "depth-walk") (:file "form") (:file "hint")
+                   (:file "read-file")))
      (:module "backend"
       :serial t
       :components ((:file "package") (:file "struct") (:file "keys") (:file "register")
