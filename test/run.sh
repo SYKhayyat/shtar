@@ -24,6 +24,24 @@ export XDG_CACHE_HOME=$tmp/cache      # compile once, not once per section
 
 . "$root/test/lib.sh"
 
+# The Debian architecture name of this machine, the mapping src/text/argument.lisp
+# uses. A bare package name stands for this architecture only, so a fixture that
+# qualifies a name must use this one, and one that must stay foreign must not.
+native_arch=$(
+    case $(uname -m) in
+        x86_64|amd64) echo amd64 ;;
+        aarch64|arm64) echo arm64 ;;
+        i?86) echo i386 ;;
+        armv7l|armv6l) echo armhf ;;
+        ppc64le) echo ppc64el ;;
+        riscv64) echo riscv64 ;;
+        s390x) echo s390x ;;
+        *) echo unknown ;;
+    esac
+)
+foreign_arch=i386
+[ "$native_arch" = "$foreign_arch" ] && foreign_arch=arm64
+
 sections=0
 
 # A HOME and a backend directory per section, so nothing a section creates -- a
@@ -550,24 +568,24 @@ cat > "$cfg/backends/qual.lisp" <<'LISP'
   :check "false"
   :check-many "printf '%s\\n' zlib1g")
 LISP
-printf '(qual "zlib1g:amd64")\n' > "$cfg/config.lisp"
+printf '(qual "zlib1g:%s")\n' "$native_arch" > "$cfg/config.lisp"
 run check
 expect_code "a batch answer matches a declared name with its architecture" 0
 
 section
 ### a bare listing stands for the native architecture only ------------------
-# apt's ${binary:Package} prints a native package bare. A declared foo:i386 is
-# another architecture, so a native foo must not count as it.
+# apt's ${binary:Package} prints a native package bare. A declared foo:<other>
+# is another architecture, so a native foo must not count as it.
 
 cat > "$cfg/backends/nat.lisp" <<'LISP'
 (defbackend nat
   :check "false"
   :check-many "printf '%s\\n' zlib1g")
 LISP
-printf '(nat "zlib1g:i386")\n' > "$cfg/config.lisp"
+printf '(nat "zlib1g:%s")\n' "$foreign_arch" > "$cfg/config.lisp"
 run check
 expect_code "a bare batch answer does not satisfy another architecture" 1
-expect_in   "and the foreign architecture is still missing" "[ -- ] nat     zlib1g:i386"
+expect_in   "and the foreign architecture is still missing" "[ -- ] nat     zlib1g:$foreign_arch"
 
 cat > "$cfg/backends/natlist.lisp" <<'LISP'
 (defbackend natlist
@@ -575,7 +593,7 @@ cat > "$cfg/backends/natlist.lisp" <<'LISP'
   :list   "printf '%s\\n' zlib1g"
   :revert "echo removed >> \"$HOME/pruned.log\"")
 LISP
-printf '(natlist "zlib1g:i386")\n' > "$cfg/config.lisp"
+printf '(natlist "zlib1g:%s")\n' "$foreign_arch" > "$cfg/config.lisp"
 run sync --prune --backend-dir "$cfg/backends"
 expect_code "prune with a foreign architecture declared succeeds" 0
 expect_file "prune removes a native item the file did not declare" "$home/pruned.log"
