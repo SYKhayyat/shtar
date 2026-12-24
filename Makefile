@@ -111,13 +111,17 @@ image:
 # `shtar' is three lines of sh around it, because SBCL reads --version and
 # --help itself before the image's toplevel ever runs.
 install: image
-	install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/libexec $(SHAREDIR)/backends $(SHAREDIR)/lib
-	install -m 755 shtar-core $(DESTDIR)$(PREFIX)/libexec/shtar-core
-	printf '#!/bin/sh\nexec %s/libexec/shtar-core --end-runtime-options "$$@"\n' '$(PREFIX)' > $(DESTDIR)$(PREFIX)/bin/shtar
-	chmod 755 $(DESTDIR)$(PREFIX)/bin/shtar
-	install -m 644 backends/*.lisp backends/pipe.sh $(SHAREDIR)/backends/
-	install -m 644 lib/*.lisp $(SHAREDIR)/lib/
-	@for lib in lib*.dylib; do [ -f "$$lib" ] && install -m 644 "$$lib" $(DESTDIR)$(PREFIX)/libexec/ || true; done
+	install -d "$(DESTDIR)$(PREFIX)/bin" "$(DESTDIR)$(PREFIX)/libexec" "$(SHAREDIR)/backends" "$(SHAREDIR)/lib"
+	install -m 755 shtar-core "$(DESTDIR)$(PREFIX)/libexec/shtar-core"
+	printf '%s\n' \
+	  '#!/bin/sh' \
+	  'here=$$(CDPATH="" cd -- "$$(dirname -- "$$0")" && pwd -P)' \
+	  'exec "$$here/../libexec/shtar-core" --end-runtime-options "$$@"' \
+	  > "$(DESTDIR)$(PREFIX)/bin/shtar"
+	chmod 755 "$(DESTDIR)$(PREFIX)/bin/shtar"
+	install -m 644 backends/*.lisp backends/pipe.sh "$(SHAREDIR)/backends/"
+	install -m 644 lib/*.lisp "$(SHAREDIR)/lib/"
+	@for lib in lib*.dylib; do [ -f "$$lib" ] && install -m 644 "$$lib" "$(DESTDIR)$(PREFIX)/libexec/" || true; done
 	@echo "installed $(PREFIX)/bin/shtar -- it reads backends from $(PREFIX)/share/shtar"
 
 # The tour, from a checkout. A throwaway HOME and state directory, so the demo

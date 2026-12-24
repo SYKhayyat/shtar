@@ -6,7 +6,7 @@
 # Environment:
 #   SHTAR_PREFIX   where to install; default /usr/local when that is writable
 #                  (or when run as root), else ~/.local
-#   SHTAR_VERSION  a release tag such as 0.2.0; default: the latest release
+#   SHTAR_VERSION  a release version such as 0.3.0 or v0.3.0; default: the latest release
 #   SHTAR_URL      install this tarball instead of downloading from GitHub
 #                  (a mirror, or a file:// path)
 #
@@ -30,7 +30,7 @@ Installs a prebuilt shtar from the GitHub release. No SBCL, no build step.
 Environment:
   SHTAR_PREFIX   where to install; default /usr/local when that is writable
                  (or when run as root), else ~/.local
-  SHTAR_VERSION  a release tag such as 0.3.0; default: the latest release
+  SHTAR_VERSION  a release version such as 0.3.0 or v0.3.0; default: the latest release
   SHTAR_URL      install this tarball instead of downloading from GitHub
 TEXT
 }
@@ -69,6 +69,7 @@ fi
 asset=shtar-$os-$arch.tar.gz
 if [ -z "$url" ]; then
   if [ -n "$version" ]; then
+    version=${version#v}
     url=https://github.com/$repo/releases/download/v$version/$asset
   else
     url=https://github.com/$repo/releases/latest/download/$asset
@@ -85,10 +86,14 @@ fetch() {
 verify() {
   sums=$1
   file=$2
-  fetch "$(dirname "$url")/SHA256SUMS" "$sums" 2>/dev/null || return 0
-  [ -s "$sums" ] || return 0
-  want=$(awk -v f="$(basename "$file")" '$2 == f { print $1 }' "$sums")
-  [ -n "$want" ] || return 0
+  fetch "$(dirname "$url")/SHA256SUMS" "$sums" 2>/dev/null ||
+    { say "no SHA256SUMS beside the tarball; skipping the checksum"; return 0; }
+  want=$(awk -v f="$(basename "$file")" -v g="$(basename "$url")" \
+         '{ n=$2; sub(/^\*/, "", n); if (n == f || n == g) { print $1; exit } }' "$sums")
+  if [ -z "$want" ]; then
+    say "no checksum for $(basename "$url") in SHA256SUMS; skipping the checksum"
+    return 0
+  fi
   if command -v sha256sum >/dev/null 2>&1; then
     got=$(sha256sum "$file" | awk '{print $1}')
   elif command -v shasum >/dev/null 2>&1; then
@@ -111,6 +116,9 @@ verify "$tmp/SHA256SUMS" "$tmp/$asset"
 mkdir -p "$tmp/unpack"
 tar -xzf "$tmp/$asset" -C "$tmp/unpack" --strip-components=1
 [ -x "$tmp/unpack/bin/shtar" ] || die "$asset does not look like a shtar release"
+# Validate the unpacked tree before replacing anything in the prefix, so a
+# tarball that cannot run here leaves the working install untouched.
+"$tmp/unpack/bin/shtar" --version >/dev/null || die "$asset does not run on this machine"
 
 install -d "$prefix/bin" "$prefix/libexec" "$prefix/share/shtar"
 install -m 755 "$tmp/unpack/bin/shtar" "$prefix/bin/shtar"

@@ -27,6 +27,20 @@ for path in bin/shtar libexec/shtar-core share/shtar/backends/dir.lisp share/sht
     if [ -e "$prefix/$path" ]; then ok "installed $path"; else bad "installed $path"; fi
 done
 
+# A prefix with a space works the way install.sh's does: every path in the recipe
+# is quoted and the wrapper finds its own libexec instead of a baked prefix.
+spaced="$tmp/prefix with space"
+if make -s -C "$root" install PREFIX="$spaced" > "$tmp/install-spaced.log" 2>&1; then
+    ok "make install into a prefix with a space"
+else
+    bad "make install into a prefix with a space"; cat "$tmp/install-spaced.log"
+fi
+if [ "$("$spaced/bin/shtar" --version 2>/dev/null)" = "shtar 0.3.0" ]; then
+    ok "and the wrapper in the spaced prefix prints the version"
+else
+    bad "and the wrapper in the spaced prefix prints the version"
+fi
+
 unset SHTAR_SHIPPED XDG_CONFIG_HOME XDG_STATE_HOME
 export HOME=$tmp/home
 mkdir -p "$HOME"

@@ -168,7 +168,7 @@ LISP
 run emit sh
 expect_code "emit exits 0" 0
 expect_in   "emit guards an apply with its check" "if ! {"
-expect_in   "emit inverts an absent statement" "then rm -f"
+expect_in   "emit inverts an absent statement" "then if ! { rm -f"
 
 section
 ### an empty user backends directory does not hide the shipped backends ----

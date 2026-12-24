@@ -399,6 +399,78 @@ SH
     code=$?
     expect_code "relative dir: the script runs from another directory" 0
     expect_file "relative dir: and finds its local backend and SHTAR_DIR" "$rel/cfg/local-fence-item"
+
+    # A failed apply before the last statement is remembered: the script keeps
+    # going, names the statement that failed, and exits non-zero without a
+    # caller's set -e.
+    fail=$tmp/script/early
+    home=$fail/home
+    cfg=$fail/cfg
+    machine "$home"
+    mkdir -p "$cfg/backends" "$home/ok"
+    cat > "$cfg/backends/flaky.lisp" <<'LISP'
+(defbackend flaky :check "false" :apply "false")
+LISP
+    cat > "$cfg/config.lisp" <<LISP
+(flaky "x")
+(dir "$home/ok")
+LISP
+    on "$home" emit sh --dir "$cfg"
+    expect_code "early failure: emit sh writes a script" 0
+    printf '%s\n' "$out" > "$fail/run.sh"
+    ( cd "$home" && HOME=$home PATH="$home/bin:$PATH" sh "$fail/run.sh" \
+        > "$fail/script.log" 2>&1 )
+    code=$?
+    if [ "$code" -ne 0 ]; then
+        ok "early failure: a failed apply before the last statement exits non-zero"
+    else
+        bad "early failure: a failed apply before the last statement exits non-zero (it exited 0)"
+    fi
+    if grep -qF "flaky x" "$fail/script.log"; then
+        ok "early failure: and the script names the statement that failed"
+    else
+        bad "early failure: and the script names the statement that failed"
+        head -3 "$fail/script.log"
+    fi
+
+    # An action the backend cannot spell is a failure, not a message that exits 0.
+    norev=$tmp/script/norevert
+    home=$norev/home
+    cfg=$norev/cfg
+    machine "$home"
+    mkdir -p "$cfg/backends"
+    cat > "$cfg/backends/norevert.lisp" <<'LISP'
+(defbackend norevert :check "true")
+LISP
+    printf '(absent (norevert "x"))\n' > "$cfg/config.lisp"
+    on "$home" emit sh --dir "$cfg"
+    expect_code "no revert: emit sh writes a script" 0
+    printf '%s\n' "$out" > "$norev/run.sh"
+    ( cd "$home" && HOME=$home PATH="$home/bin:$PATH" sh "$norev/run.sh" \
+        > "$norev/script.log" 2>&1 )
+    code=$?
+    if [ "$code" -ne 0 ]; then
+        ok "no revert: a missing action command exits non-zero"
+    else
+        bad "no revert: a missing action command exits non-zero (it exited 0)"
+    fi
+
+    # The script says which engine policies it cannot enforce instead of
+    # letting them disappear silently.
+    held=$tmp/script/policies
+    home=$held/home
+    cfg=$held/cfg
+    machine "$home"
+    write_config "$cfg" <<'LISP'
+(defun keep-going (statement result) (declare (ignore statement result)) nil)
+(defbackend slow :check "false" :apply "true" :timeout 0.2 :retry 2 :on-failure keep-going)
+(slow "x")
+LISP
+    on "$home" emit sh --dir "$cfg"
+    expect_code "policies: emit sh writes a script" 0
+    expect_in "policies: the script says it cannot enforce :timeout" ":timeout"
+    expect_in "policies: the script says it cannot enforce :retry" ":retry"
+    expect_in "policies: the script says it cannot enforce :on-failure" ":on-failure"
 }
 
 ## fence_kinds_failure -----------------------------------------------------
@@ -1635,6 +1707,28 @@ fence_install() {
     else
         bad "and the installed tool finds all $want backends (it found $found)"
     fi
+    # A tarball whose core cannot start is refused before it replaces a working
+    # install: the previous version still runs and answers.
+    ( cd "$work" && SHTAR_PREFIX="$work/kept" SHTAR_URL="file://$tarball" \
+        sh "$root/install.sh" ) > "$work/install-kept.log" 2>&1
+    code=$?
+    expect_code "a good tarball installs into a prefix" 0
+    kept_before=$("$work/kept/bin/shtar" --version 2>&1)
+    mkdir -p "$work/broken/unpack"
+    tar -xzf "$tarball" -C "$work/broken/unpack" --strip-components=1
+    printf '#!/bin/sh\nexit 1\n' > "$work/broken/unpack/libexec/shtar-core"
+    chmod 755 "$work/broken/unpack/libexec/shtar-core"
+    tar -czf "$work/broken/shtar-broken.tar.gz" -C "$work/broken" unpack
+    ( cd "$work" && SHTAR_PREFIX="$work/kept" SHTAR_URL="file://$work/broken/shtar-broken.tar.gz" \
+        sh "$root/install.sh" ) > "$work/install-broken.log" 2>&1
+    code=$?
+    expect_code "a tarball whose core cannot start is refused" 1
+    expect_file_in "and says it does not run" "$work/install-broken.log" "does not run"
+    if [ "$("$work/kept/bin/shtar" --version 2>&1)" = "$kept_before" ]; then
+        ok "and the working install in that prefix still runs"
+    else
+        bad "and the working install in that prefix still runs"
+    fi
     # The installer checks a checksum when the release ships one beside the
     # tarball, and refuses one that does not match.
     sums=$(command -v sha256sum || command -v shasum)
@@ -1648,6 +1742,32 @@ fence_install() {
         code=$?
         expect_code "the installer takes a tarball that matches its checksum" 0
         expect_file_in "and says so" "$work/install-ok.log" "checksum ok"
+        # A binary-mode sums file writes *name in the second field.
+        sed 's/  / */' "$work/SHA256SUMS" > "$work/SHA256SUMS.bin"
+        mv "$work/SHA256SUMS.bin" "$work/SHA256SUMS"
+        ( cd "$work" && SHTAR_PREFIX="$work/binary" SHTAR_URL="file://$tarball" \
+            sh "$root/install.sh" ) > "$work/install-binary.log" 2>&1
+        code=$?
+        expect_code "the installer reads a binary-mode checksum line" 0
+        expect_file_in "and says so" "$work/install-binary.log" "checksum ok"
+        # A sums file with no line for the tarball says the check was skipped.
+        printf '%064d  %s\n' 0 some-other-asset.tar.gz > "$work/SHA256SUMS"
+        ( cd "$work" && SHTAR_PREFIX="$work/unlisted" SHTAR_URL="file://$tarball" \
+            sh "$root/install.sh" ) > "$work/install-unlisted.log" 2>&1
+        code=$?
+        expect_code "the installer still installs when no line names the tarball" 0
+        expect_file_in "and says the checksum was skipped" "$work/install-unlisted.log" "no checksum for"
+        # A mirror's tarball is matched by the URL's basename, not the local name.
+        cp "$tarball" "$work/shtar-0.3.0-linux.tar.gz"
+        ( cd "$work" && case $sums in
+                        *sha256sum) sha256sum shtar-0.3.0-linux.tar.gz > SHA256SUMS ;;
+                        *) shasum -a 256 shtar-0.3.0-linux.tar.gz > SHA256SUMS ;;
+                        esac )
+        ( cd "$work" && SHTAR_PREFIX="$work/mirror" SHTAR_URL="file://$work/shtar-0.3.0-linux.tar.gz" \
+            sh "$root/install.sh" ) > "$work/install-mirror.log" 2>&1
+        code=$?
+        expect_code "the installer finds a checksum named by the URL's basename" 0
+        expect_file_in "and says so" "$work/install-mirror.log" "checksum ok"
         printf '%064d  %s\n' 0 "$(basename "$tarball")" > "$work/SHA256SUMS"
         ( cd "$work" && SHTAR_PREFIX="$work/refused" SHTAR_URL="file://$tarball" \
             sh "$root/install.sh" ) > "$work/install-bad.log" 2>&1
@@ -1657,6 +1777,20 @@ fence_install() {
         expect_no_file "and installs nothing when it refuses" "$work/refused/bin/shtar"
     else
         gap "no sha256sum or shasum here, so the installer's checksum branch is not watched"
+    fi
+    # A version given as the published tag shape carries one leading v in the URL.
+    fake=$work/fakebin
+    mkdir -p "$fake"
+    printf '#!/bin/sh\nprintf "%%s\\n" "$@" > "%s/curl.args"\nexit 1\n' "$work" > "$fake/curl"
+    chmod 755 "$fake/curl"
+    ( cd "$work" && PATH="$fake:$PATH" SHTAR_VERSION=v0.3.0 SHTAR_PREFIX="$work/vprefix" \
+        sh "$root/install.sh" ) > "$work/install-v.log" 2>&1
+    if grep -qF "releases/download/v0.3.0/shtar-" "$work/curl.args" &&
+       ! grep -qF "vv0.3.0" "$work/curl.args"; then
+        ok "a version given with its leading v builds the release URL with one v"
+    else
+        bad "a version given with its leading v builds the release URL with one v"
+        cat "$work/curl.args"
     fi
     mkdir -p "$work/cfg"
     printf '(dir "%s/demo-dir")\n' "$work" > "$work/cfg/config.lisp"
