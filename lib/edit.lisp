@@ -78,7 +78,7 @@
   (let ((wanted (mapcar #'arg-string args))
         (file (config-path)))
     (remove-if (lambda (s)
-                 (and (same-file-p (car (stmt-site s)) file)
+                 (and (same-file-p (car (shtar.statement:stmt-site s)) file)
                       (string-equal (statement-backend s) backend)
                       (equal (mapcar #'arg-string (statement-args s)) wanted)))
                (statements))))
