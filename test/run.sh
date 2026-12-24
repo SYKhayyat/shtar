@@ -313,6 +313,30 @@ expect_code "prune with an architecture-qualified list succeeds" 0
 expect_no_file "prune keeps a bare name the list qualifies with an architecture" "$home/pruned.log"
 
 section
+### prune and a :run backend with no list action ---------------------------
+# The contract asks a script for check, apply and revert; list is optional.
+cat > "$cfg/backends/nolist.lisp" <<'LISP'
+(defbackend nolist :run "sh \"$SHTAR_BACKEND_DIR/nolist.sh\"")
+LISP
+cat > "$cfg/backends/nolist.sh" <<'SH'
+#!/bin/sh
+action=${1:-}
+[ $# -gt 0 ] && shift
+case "$action" in
+  check)  test -f "$HOME/nolist/$1" ;;
+  apply)  mkdir -p "$HOME/nolist" && : > "$HOME/nolist/$1" ;;
+  revert) rm -f "$HOME/nolist/$1" ;;
+  *)      echo "nolist: unknown action '$action'" >&2; exit 64 ;;
+esac
+SH
+printf '(nolist "one")\n' > "$cfg/config.lisp"
+run sync --no-record
+run sync --prune --no-record
+expect_code "a :run backend with no list action does not fail --prune" 0
+expect_in   "and its statement is reported ok" "[ ok ] nolist"
+expect_file "and its statement is installed" "$home/nolist/one"
+
+section
 ### the guard is on by default ----------------------------------------------
 mkdir -p "$home/pool"
 i=1

@@ -48,7 +48,12 @@
    (make-stmt name nil nil nil) :skipped
    (format nil "backend is :parallel, so --prune leaves its undeclared items for you: ~{~a~^, ~}"
            (mapcar (lambda (s) (arg-string (first (stmt-args s)))) statements))))
+(defun prune-items (backend)
+  "What BACKEND provides, or NIL when a :run script has no list action."
+  (if (or (backend-list backend) (backend-lisp backend))
+      (items backend)
+      (handler-case (items backend) (run-error () nil))))
 (defun undeclared-statements (name backend declared)
-  (loop for item in (items backend)
+  (loop for item in (prune-items backend)
         unless (some (lambda (wanted) (same-name-p wanted item)) declared)
           collect (make-stmt name (list item) t nil)))
