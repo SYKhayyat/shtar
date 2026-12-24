@@ -398,6 +398,33 @@ expect_code "a sync that applies and then reverts succeeds" 0
 expect_no_file "the absent statement saw the change and reverted it" "$home/marks/one"
 
 section
+### a sync --prune lists each backend once --------------------------------
+cat > "$cfg/backends/listed.lisp" <<'LISP'
+(defbackend listed
+  :check  "true"
+  :list   "echo list >> \"$HOME/lists.log\"; printf 'alpha\n'"
+  :revert "echo revert $1 >> \"$HOME/reverts.log\"")
+LISP
+printf '(listed "alpha")\n' > "$cfg/config.lisp"
+run sync --no-record --prune
+expect_code "a sync --prune succeeds" 0
+expect_lines "a sync --prune lists each backend once" "$home/lists.log" 1
+
+section
+### a listing asked before a change is not reused -------------------------
+cat > "$cfg/backends/listed.lisp" <<'LISP'
+(defbackend listed
+  :check  "test -f \"$HOME/pool/\"{1}"
+  :apply  "mkdir -p \"$HOME/pool\" && : > \"$HOME/pool/\"{1} && : > \"$HOME/pool/stray\""
+  :list   "ls \"$HOME/pool\" 2>/dev/null"
+  :revert "rm -f \"$HOME/pool/\"{1}")
+LISP
+printf '(listed "alpha")\n' > "$cfg/config.lisp"
+run sync --no-record --prune
+expect_code "a sync --prune that installs and prunes succeeds" 0
+expect_no_file "prune saw the stray item the apply created" "$home/pool/stray"
+
+section
 ### adopt -----------------------------------------------------------------
 
 cat > "$cfg/backends/pool.lisp" <<'LISP'

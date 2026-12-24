@@ -2,6 +2,9 @@
 (defun items (backend)
   "Everything BACKEND provides, or NIL when it cannot say. A Lisp backend returns
 the list; a command backend returns lines of text."
+  (call-fact (list :items (backend-name backend))
+             (lambda () (items-of backend))))
+(defun items-of (backend)
   (if (backend-lisp backend)
       (lisp-items backend)
       (command-items backend)))
