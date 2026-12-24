@@ -107,7 +107,8 @@ verify() {
 }
 
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT INT TERM
+check=
+trap 'rm -rf "$tmp" "$check"' EXIT INT TERM
 
 say "downloading $url"
 fetch "$url" "$tmp/$asset"
@@ -117,8 +118,20 @@ mkdir -p "$tmp/unpack"
 tar -xzf "$tmp/$asset" -C "$tmp/unpack" --strip-components=1
 [ -x "$tmp/unpack/bin/shtar" ] || die "$asset does not look like a shtar release"
 # Validate the unpacked tree before replacing anything in the prefix, so a
-# tarball that cannot run here leaves the working install untouched.
-"$tmp/unpack/bin/shtar" --version >/dev/null || die "$asset does not run on this machine"
+# tarball that cannot run here leaves the working install untouched. A staging
+# directory under TMPDIR can be mounted noexec, so a tree that cannot start
+# there is tried once beside the prefix, on the filesystem it will live on.
+if ! "$tmp/unpack/bin/shtar" --version >/dev/null 2>&1; then
+    install -d "$prefix"
+    check=$(mktemp -d "$prefix/.shtar-check.XXXXXX" 2>/dev/null) || check=
+    if [ -z "$check" ] || ! cp -R "$tmp/unpack/." "$check/"; then
+        die "$asset does not run on this machine"
+    fi
+    "$check/bin/shtar" --version >/dev/null 2>&1 ||
+        die "$asset does not run on this machine"
+    rm -rf "$check"
+    check=
+fi
 
 install -d "$prefix/bin" "$prefix/libexec" "$prefix/share/shtar"
 install -m 755 "$tmp/unpack/bin/shtar" "$prefix/bin/shtar"

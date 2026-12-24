@@ -1249,6 +1249,27 @@ expect_file "and the thing stays" "$home/oneway"
 run sync
 expect_not_in "and it is forgotten once" "[forg]"
 
+# an orphan whose backend :when declines is skipped by check too, as sync does
+cat > "$cfg/backends/conditional.lisp" <<'LISP'
+(defbackend conditional
+  :check  "test -f \"$HOME/conditional/\"{1}"
+  :apply  "mkdir -p \"$HOME/conditional\" && : > \"$HOME/conditional/\"{1}"
+  :revert "rm -f \"$HOME/conditional/\"{1}"
+  :when   conditional-on)
+LISP
+printf '(conditional "thing")\n(defun conditional-on (statement) (declare (ignore statement)) t)\n' > "$cfg/config.lisp"
+run sync
+expect_file "a conditional backend installs where :when allows" "$home/conditional/thing"
+printf '(defun conditional-on (statement) (declare (ignore statement)) nil)\n' > "$cfg/config.lisp"
+run check
+expect_code "check on an orphan whose :when declines exits 0" 0
+expect_in   "check says the orphan is skipped" "skipped: :when said not here"
+expect_not_in "check does not promise a removal sync would skip" "[orph]"
+run sync
+expect_code "sync skips the orphan whose :when declines" 0
+expect_in   "and says why" "skipped: :when said not here"
+expect_file "and leaves the orphan in place" "$home/conditional/thing"
+
 # a corrupt record stops shtar rather than letting it guess
 printf '(:config "x" :entries (' > "$home/.local/state/shtar/record.sexp"
 run sync

@@ -93,6 +93,8 @@ fi
 # Same promises on Windows: reader depth, config errors, edit validation, managers, guard.
 awk 'BEGIN{s="";for(i=0;i<20000;i++)s=s "(";for(i=0;i<20000;i++)s=s ")";print "#;x " s}' > "$win_tmp/discard.lisp"
 run "a deeply nested discarded form is a config error" 2 check --dir "$cfg" --config "$win_tmp/discard.lisp" --backend-dir "$cfg/backends"
+awk 'BEGIN{s="";for(i=0;i<2000;i++)s=s "#;";print s "x"}' > "$win_tmp/discards.lisp"
+run "a chain of reader discards is a config error" 2 check --dir "$cfg" --config "$win_tmp/discards.lisp" --backend-dir "$cfg/backends"
 printf '(sb-ext:with-timeout 0.01 (loop))\n' > "$win_tmp/timeout-form.lisp"
 run "a timed-out config form is a config error" 2 check --dir "$cfg" --config "$win_tmp/timeout-form.lisp" --backend-dir "$cfg/backends"
 

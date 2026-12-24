@@ -2,6 +2,6 @@
 ;;;; Nothing here knows about GitHub: it is git, and the name is the user's.
 
 (defbackend github
-  :check  "test -d {2}/.git"
+  :check  "test -e {2}/.git"
   :apply  "git clone --depth 1 -- {1} {2}"
-  :revert "test -d {2}/.git && rm -rf -- {2}")
+  :revert "test -e {2}/.git && rm -rf -- {2}")

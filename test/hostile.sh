@@ -107,6 +107,9 @@ awk 'BEGIN{s="";for(i=0;i<20000;i++)s=s "(";for(i=0;i<20000;i++)s=s ")";print s}
 invariant "twenty thousand nested parentheses" 2 "$shtar" check --dir "$cfg" --config "$tmp/deep.lisp"
 awk 'BEGIN{s="";for(i=0;i<20000;i++)s=s "(";for(i=0;i<20000;i++)s=s ")";print "#;x " s}' > "$tmp/discard.lisp"
 invariant "twenty thousand nested parentheses after a reader discard" 2 "$shtar" check --dir "$cfg" --config "$tmp/discard.lisp"
+awk 'BEGIN{s="";for(i=0;i<2000;i++)s=s "#;";print s "x"}' > "$tmp/discards.lisp"
+invariant "two thousand reader discards in a row" 2 "$shtar" check --dir "$cfg" --config "$tmp/discards.lisp"
+if grep -qF 'nest deeper' "$tmp/out"; then ok "and the discards are counted as reader depth"; else bad "and the discards are counted as reader depth"; fi
 awk 'BEGIN{s="";for(i=0;i<20000;i++)s=s "\047";print s "x"}' > "$tmp/quotes.lisp"
 invariant "twenty thousand quote prefixes" 2 "$shtar" check --dir "$cfg" --config "$tmp/quotes.lisp"
 awk 'BEGIN{s="";for(i=0;i<600;i++)s=s "(";for(i=0;i<600;i++)s=s ")";printf "(defparameter *bar* (quote |%s|))\n", s}' > "$tmp/bar.lisp"

@@ -154,6 +154,31 @@ else
     printf '%s\n' "$out" | head -4
 fi
 
+## npm: a full listing printed with a non-zero exit is still data -----------
+newcase npm-list-exit1
+shipped npm
+cat > "$fakebin/npm" <<'SH'
+#!/bin/sh
+case "${1:-}" in
+    (ls)
+        case "$*" in
+            (*--parseable*) printf '/usr/lib/node_modules\n/usr/lib/node_modules/typescript\n'; exit 1 ;;
+            (*) exit 1 ;;
+        esac ;;
+    (*) exit 1 ;;
+esac
+SH
+chmod 755 "$fakebin/npm"
+out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" adopt npm \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && printf '%s' "$out" | grep -qF '(npm "typescript")'; then
+    ok "npm: a listing printed with a non-zero exit is still adopted"
+else
+    bad "npm: a listing printed with a non-zero exit is still adopted (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+
 ## github: an ordinary directory is not a checkout ---------------------------
 newcase github-check
 shipped github
@@ -179,6 +204,30 @@ if [ -f "$home/Documents/keep.txt" ]; then
     ok "github: absent refuses to delete a directory that is not a checkout"
 else
     bad "github: absent refuses to delete a directory that is not a checkout (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+
+## github: a worktree or submodule has a .git file, not a directory ---------
+newcase github-worktree
+shipped github
+mkdir -p "$home/project"
+printf 'gitdir: ../.git/worktrees/project\n' > "$home/project/.git"
+printf '(github "https://example.invalid/repo" "~/project")\n' > "$cfg/config.lisp"
+out=$(cd "$home" && "$shtar" check --no-record --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && printf '%s' "$out" | grep -qF '[ ok ] github'; then
+    ok "github: a worktree whose .git is a file is reported present"
+else
+    bad "github: a worktree whose .git is a file is reported present (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+printf '(absent (github "x" "~/project"))\n' > "$cfg/config.lisp"
+out=$(cd "$home" && "$shtar" sync --no-record --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && [ ! -d "$home/project" ]; then
+    ok "github: absent removes a worktree checkout, whose .git is a file"
+else
+    bad "github: absent removes a worktree checkout, whose .git is a file (exit $code)"
     printf '%s\n' "$out" | head -4
 fi
 
@@ -208,6 +257,36 @@ if [ -f "$cfg/sentinel" ] && grep -q keep "$cfg/sentinel"; then
     ok "pipe: an absent ../ name does not delete the file outside its directory"
 else
     bad "pipe: an absent ../ name does not delete the file outside its directory (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+
+# A backslash is a path separator too where the backends run under Git Bash,
+# so a name carrying one is refused instead of reaching outside the directory.
+newcase pipe-backslash-apply
+shipped pipe
+printf 'keep\n' > "$cfg/sentinel"
+printf '(pipe "..\\\\sentinel")\n' > "$cfg/config.lisp"
+out=$(cd "$home" && "$shtar" sync --no-record --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 1 ] && [ -f "$cfg/sentinel" ] && grep -q keep "$cfg/sentinel" \
+   && printf '%s' "$out" | grep -qF '[FAIL] pipe'; then
+    ok "pipe: a backslash name is refused and touches nothing outside its directory"
+else
+    bad "pipe: a backslash name is refused and touches nothing outside its directory (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+
+newcase pipe-backslash-revert
+shipped pipe
+mkdir -p "$cfg/pipe"
+printf 'keep\n' > "$cfg/sentinel"
+printf '(absent (pipe "..\\\\sentinel"))\n' > "$cfg/config.lisp"
+out=$(cd "$home" && "$shtar" sync --no-record --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ -f "$cfg/sentinel" ] && grep -q keep "$cfg/sentinel"; then
+    ok "pipe: an absent backslash name does not delete the file outside its directory"
+else
+    bad "pipe: an absent backslash name does not delete the file outside its directory (exit $code)"
     printf '%s\n' "$out" | head -4
 fi
 

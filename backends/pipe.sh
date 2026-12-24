@@ -16,7 +16,7 @@ cr=$(printf '\r')
 bad=
 case $name in
     '') bad="missing name" ;;
-    .|..|*/*) bad="invalid name '$name'" ;;
+    .|..|*/*|*\\*|*:*) bad="invalid name '$name'" ;;
 esac
 case $name in
     "$newline"*|*"$newline"|"$tab"*|*"$tab"|"$cr"*|*"$cr"|' '*|*' ') bad="invalid name '$name'" ;;
