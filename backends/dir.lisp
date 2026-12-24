@@ -3,5 +3,5 @@
 
 (defbackend dir
   :check  "test -d {1}"
-  :apply  "mkdir -p {1}"
-  :revert "rmdir {1}")
+  :apply  "mkdir -p -- {1}"
+  :revert "rmdir -- {1}")

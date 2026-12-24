@@ -197,6 +197,7 @@ gsettings)
     # gsettings get SCHEMA KEY | set SCHEMA KEY VALUE | reset SCHEMA KEY
     verb=$1
     shift
+    if [ "${1:-}" = "--" ]; then shift; fi
     case $verb in
         get) [ -f "$db/$(key "$1 $2")" ] && cat "$db/$(key "$1 $2")" || exit 1 ;;
         set) printf '%s\n' "$3" > "$db/$(key "$1 $2")" ;;
@@ -223,7 +224,7 @@ git)
     case $verb in
         clone) url=$(names "$@" | grep '://' | head -1)
                dest=$(names "$@" | tail -1)
-               mkdir -p "$dest" && printf '%s\n' "$url" > "$dest/.git-url" ;;
+               mkdir -p "$dest/.git" && printf '%s\n' "$url" > "$dest/.git/config" ;;
         *) exit 1 ;;
     esac ;;
 

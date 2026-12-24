@@ -1,0 +1,288 @@
+#!/bin/sh
+# backends.sh -- the shipped backends against a stub machine.
+#
+# Every case points --backend-dir at a directory holding only the backend under
+# test and puts fake managers ahead of the hermetic host stubs. Nothing on the
+# machine outside the throwaway directory is read or changed.
+set -u
+
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
+tmp=$(mktemp -d)
+trap 'chmod -R u+w "$tmp" 2>/dev/null; rm -rf "$tmp"' EXIT
+
+# The host's package managers are off limits, whatever flags a test passes.
+. "$root/test/hermetic.sh"
+
+case $(uname -s 2>/dev/null) in
+    (MINGW*|MSYS*|CYGWIN*) win_tmp=$(cygpath -m "$tmp" 2>/dev/null || printf '%s' "$tmp") ;;
+    (*) win_tmp=$tmp ;;
+esac
+
+mkdir -p "$tmp/bin"
+if [ -n "${SHTAR:-}" ]; then
+    printf '#!/bin/sh\nexec "%s" "$@"\n' "$SHTAR" > "$tmp/bin/shtar"
+elif [ -x "$root/shtar-core" ]; then
+    core=$root/shtar-core
+    case $(uname -s 2>/dev/null) in
+        (MINGW*|MSYS*|CYGWIN*) core=$(cygpath -m "$core" 2>/dev/null || printf '%s' "$core") ;;
+    esac
+    printf '#!/bin/sh\nexec "%s" --end-runtime-options "$@"\n' "$core" > "$tmp/bin/shtar"
+else
+    printf '#!/bin/sh\nexec "%s" "$@"\n' "$root/shtar" > "$tmp/bin/shtar"
+fi
+chmod 755 "$tmp/bin/shtar"
+shtar=$tmp/bin/shtar
+
+PASS=0
+FAIL=0
+ok()  { PASS=$((PASS + 1)); printf 'ok   %s\n' "$1"; }
+bad() { FAIL=$((FAIL + 1)); printf 'FAIL %s\n' "$1"; }
+
+unset XDG_CONFIG_HOME XDG_STATE_HOME
+export XDG_CACHE_HOME=$win_tmp/cache
+
+newcase() { # newcase NAME -> sets home, cfg, fakebin
+    home=$win_tmp/home-$1
+    cfg=$win_tmp/cfg-$1
+    fakebin=$win_tmp/fakebin-$1
+    mkdir -p "$home" "$cfg/backends" "$fakebin"
+    export HOME=$home SHTAR_DIR=$cfg
+    cat > "$fakebin/sudo" <<'SH'
+#!/bin/sh
+exec "$@"
+SH
+    chmod 755 "$fakebin/sudo"
+}
+
+shipped() { # shipped BACKEND...
+    for file in "$@"; do
+        case $file in
+            (pipe) cp "$root/backends/pipe.lisp" "$root/backends/pipe.sh" "$cfg/backends/" ;;
+            (*) cp "$root/backends/$file.lisp" "$cfg/backends/" ;;
+        esac
+    done
+}
+
+## dnf: an architecture-qualified listing still matches the bare declaration --
+newcase dnf-arch
+shipped dnf
+cat > "$fakebin/dnf" <<'SH'
+#!/bin/sh
+case "${1:-}" in
+    (list)
+        printf 'Installed Packages\nbash.x86_64 5.1.8-9.el9 @System\n'
+        exit 0 ;;
+    (remove|erase)
+        shift
+        for word in "$@"; do
+            case $word in
+                (-*) ;;
+                (*) printf '%s\n' "$word" >> "$HOME/removed.log" ;;
+            esac
+        done
+        exit 0 ;;
+    (*) exit 0 ;;
+esac
+SH
+chmod 755 "$fakebin/dnf"
+printf '(dnf "bash")\n' > "$cfg/config.lisp"
+out=$(cd "$home" && PATH="$fakebin:$PATH" SHTAR_GUARD=off "$shtar" sync --prune --no-record \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && [ ! -e "$home/removed.log" ]; then
+    ok "dnf: an .arch listing does not prune the bare package the file declares"
+else
+    bad "dnf: an .arch listing does not prune the bare package the file declares (exit $code)"
+    printf '%s\n' "$out" | head -6
+    [ -e "$home/removed.log" ] && sed -n '1,3p' "$home/removed.log"
+fi
+
+## piped :list templates: a failing manager is a failure, not an empty list ---
+for pair in "apt:dpkg-query" "dnf:dnf" "npm:npm" "pipx:pipx" "zypper:zypper"; do
+    backend=${pair%%:*}
+    program=${pair#*:}
+    newcase "listfail-$backend"
+    shipped "$backend"
+    printf '#!/bin/sh\nexit 1\n' > "$fakebin/$program"
+    chmod 755 "$fakebin/$program"
+    out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" adopt "$backend" \
+          --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+    code=$?
+    if [ "$code" = 2 ] && printf '%s' "$out" | grep -qF ':list failed (exit 1)'; then
+        ok "$backend: a failing :list is reported, not treated as an empty answer"
+    else
+        bad "$backend: a failing :list is reported, not treated as an empty answer (exit $code)"
+        printf '%s\n' "$out" | head -4
+    fi
+done
+
+## npm: a scoped package keeps its scope in :list ----------------------------
+newcase npm-scope
+shipped npm
+cat > "$fakebin/npm" <<'SH'
+#!/bin/sh
+case "${1:-}" in
+    (ls)
+        case "$*" in
+            (*--parseable*) printf '/usr/lib/node_modules\n/usr/lib/node_modules/@scope/pkg\n'; exit 0 ;;
+            (*@scope/pkg*) exit 0 ;;
+            (*) exit 1 ;;
+        esac ;;
+    (*) exit 1 ;;
+esac
+SH
+chmod 755 "$fakebin/npm"
+printf '(npm "@scope/pkg")\n' > "$cfg/config.lisp"
+out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" check --no-record \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && printf '%s' "$out" | grep -qF '[ ok ] npm'; then
+    ok "npm: a scoped package listed as @scope/pkg is found by check"
+else
+    bad "npm: a scoped package listed as @scope/pkg is found by check (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" adopt npm \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && printf '%s' "$out" | grep -qF '(npm "@scope/pkg")'; then
+    ok "npm: adopt keeps the scope of a scoped package"
+else
+    bad "npm: adopt keeps the scope of a scoped package (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+
+## github: an ordinary directory is not a checkout ---------------------------
+newcase github-check
+shipped github
+mkdir -p "$home/project"
+printf '(github "https://example.invalid/repo" "~/project")\n' > "$cfg/config.lisp"
+out=$(cd "$home" && "$shtar" check --no-record --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 1 ] && printf '%s' "$out" | grep -qF '[ -- ] github'; then
+    ok "github: a directory without .git is reported missing, not checked out"
+else
+    bad "github: a directory without .git is reported missing, not checked out (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+
+newcase github-absent
+shipped github
+mkdir -p "$home/Documents"
+printf 'keep\n' > "$home/Documents/keep.txt"
+printf '(absent (github "x" "~/Documents"))\n' > "$cfg/config.lisp"
+out=$(cd "$home" && "$shtar" sync --no-record --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ -f "$home/Documents/keep.txt" ]; then
+    ok "github: absent refuses to delete a directory that is not a checkout"
+else
+    bad "github: absent refuses to delete a directory that is not a checkout (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+
+## pipe: a name cannot leave the pipe directory ------------------------------
+newcase pipe-escape-apply
+shipped pipe
+printf 'keep\n' > "$cfg/sentinel"
+printf '(pipe "../sentinel")\n' > "$cfg/config.lisp"
+out=$(cd "$home" && "$shtar" sync --no-record --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 1 ] && [ -f "$cfg/sentinel" ] && grep -q keep "$cfg/sentinel" \
+   && printf '%s' "$out" | grep -qF '[FAIL] pipe'; then
+    ok "pipe: a ../ name is refused and touches nothing outside its directory"
+else
+    bad "pipe: a ../ name is refused and touches nothing outside its directory (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+
+newcase pipe-escape-revert
+shipped pipe
+mkdir -p "$cfg/pipe"
+printf 'keep\n' > "$cfg/sentinel"
+printf '(absent (pipe "../sentinel"))\n' > "$cfg/config.lisp"
+out=$(cd "$home" && "$shtar" sync --no-record --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ -f "$cfg/sentinel" ] && grep -q keep "$cfg/sentinel"; then
+    ok "pipe: an absent ../ name does not delete the file outside its directory"
+else
+    bad "pipe: an absent ../ name does not delete the file outside its directory (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+
+## pipe: list is a faithful enumeration --------------------------------------
+newcase pipe-dotfile
+shipped pipe
+mkdir -p "$cfg/pipe"
+: > "$cfg/pipe/.hidden"
+out=$(cd "$home" && "$shtar" adopt pipe --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && printf '%s' "$out" | grep -qF '(pipe ".hidden")'; then
+    ok "pipe: list includes dotfiles so adopt can see them"
+else
+    bad "pipe: list includes dotfiles so adopt can see them (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+
+newcase pipe-edge-space
+shipped pipe
+printf '(pipe " lead")\n' > "$cfg/config.lisp"
+out=$(cd "$home" && "$shtar" sync --no-record --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 1 ] && [ ! -e "$cfg/pipe/ lead" ] \
+   && printf '%s' "$out" | grep -qF '[FAIL] pipe'; then
+    ok "pipe: a name the line protocol cannot list back is refused"
+else
+    bad "pipe: a name the line protocol cannot list back is refused (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+
+## pipe: a missing name is refused cleanly -----------------------------------
+newcase pipe-noname
+shipped pipe
+printf '(pipe)\n' > "$cfg/config.lisp"
+out=$(cd "$home" && "$shtar" sync --no-record --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 1 ] && printf '%s' "$out" | grep -qF 'pipe: missing name'; then
+    ok "pipe: a statement with no name fails with a clear refusal"
+else
+    bad "pipe: a statement with no name fails with a clear refusal (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+
+## templates: an operand beginning with - is still an operand ----------------
+newcase dir-option
+shipped dir
+printf '(dir "--help")\n' > "$cfg/config.lisp"
+out=$(cd "$home" && "$shtar" sync --no-record --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && [ -d "$home/--help" ]; then
+    ok "dir: an option-looking name is created as the directory it names"
+    out=$(cd "$home" && "$shtar" check --no-record --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+    code=$?
+    if [ "$code" = 0 ] && printf '%s' "$out" | grep -qF '[ ok ] dir'; then
+        ok "dir: the check that follows agrees"
+    else
+        bad "dir: the check that follows agrees (exit $code)"
+        printf '%s\n' "$out" | head -4
+    fi
+else
+    bad "dir: an option-looking name is created as the directory it names (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+
+newcase file-option
+shipped file
+printf 'content\n' > "$home/src"
+printf '(file "src" "--dest")\n' > "$cfg/config.lisp"
+out=$(cd "$home" && "$shtar" sync --no-record --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && [ -f "$home/--dest" ] && grep -q content "$home/--dest"; then
+    ok "file: an option-looking destination is created as the file it names"
+else
+    bad "file: an option-looking destination is created as the file it names (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+
+hermetic_check || FAIL=$((FAIL + 1))
+printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
+[ "$FAIL" -eq 0 ]

@@ -3,5 +3,5 @@
 
 (defbackend cargo
   :check  "test -x ~/.cargo/bin/{1}"
-  :apply  "cargo install --locked {1}"
-  :revert "cargo uninstall {1}")
+  :apply  "cargo install --locked -- {1}"
+  :revert "cargo uninstall -- {1}")

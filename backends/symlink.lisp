@@ -2,6 +2,6 @@
 ;;;; unchanged link does nothing, and changing the source moves the link.
 
 (defbackend symlink
-  :check  "test \"$(readlink {2})\" = {1}"
-  :apply  "mkdir -p \"$(dirname {2})\" && ln -sfn {1} {2}"
-  :revert "rm -f {2}")
+  :check  "test \"$(readlink -- {2})\" = {1}"
+  :apply  "mkdir -p -- \"$(dirname -- {2})\" && ln -sfn -- {1} {2}"
+  :revert "rm -f -- {2}")

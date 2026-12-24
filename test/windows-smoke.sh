@@ -85,6 +85,12 @@ run "doctor" 0 doctor --dir "$cfg"
 run "an extra word is refused" 2 check --dir "$cfg" extra
 run "an unknown option is refused" 2 check --dir "$cfg" --nope
 
+if sh "$root/test/backends.sh" > "$tmp/backends.log" 2>&1; then
+    ok "the stub backend tests pass"
+else
+    bad "the stub backend tests pass"; tail -20 "$tmp/backends.log"
+fi
+
 hermetic_check || FAIL=$((FAIL + 1))
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
