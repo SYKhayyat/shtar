@@ -102,6 +102,9 @@ else
     bad "guard protection written with ~ matches the expanded removal (exit $code)"
     sed -n '1,4p' "$tmp/guard2.out"
 fi
+# Let the protected entry go before the history case starts from a clean record.
+: > "$tmp/cfg/config.lisp"
+SHTAR_GUARD=off "$shtar" sync --dir "$tmp/cfg" --backend-dir "$tmp/cfg/backends" > /dev/null 2>&1
 
 # history: a kept generation names what was added.
 printf '(include "history")\n(dir "~/h1")\n' > "$tmp/cfg/config.lisp"
