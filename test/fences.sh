@@ -36,8 +36,7 @@ code=0
 
 ## The machine -------------------------------------------------------------
 
-stubs="sudo dpkg dpkg-query apt-get brew pacman npm pipx flatpak cargo gsettings
-       systemctl git dnf zypper apk"
+stubs=$SHTAR_MANAGER_PROGRAMS
 
 # A manager this machine does not have: the shipped templates are exercised by
 # test/stub.sh, which keeps state under $HOME/.stub so a removal is observable.

@@ -9,6 +9,9 @@ set -u
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+
+# The host's package managers are off limits, whatever flags a test passes.
+. "$root/test/hermetic.sh"
 prefix=$tmp/prefix
 
 if ! make -s -C "$root" install PREFIX="$prefix" > "$tmp/install.log" 2>&1; then
@@ -47,5 +50,6 @@ else
     grep -a -n '^FAIL' "$tmp/e2e.log" | head -10
 fi
 
+hermetic_check || FAIL=$((FAIL + 1))
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

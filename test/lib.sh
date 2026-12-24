@@ -7,6 +7,9 @@
 PASS=0
 FAIL=0
 
+# No test may reach the host's package managers, whatever flags it passes.
+. "$root/test/hermetic.sh"
+
 ok()  { PASS=$((PASS + 1)); printf 'ok   %s\n' "$1"; }
 bad() { FAIL=$((FAIL + 1)); printf 'FAIL %s\n' "$1"; }
 
@@ -54,6 +57,7 @@ expect_faster_than() {  # label milliseconds-not-exceeded actual-ms limit-ms
 }
 
 summary() {
+    hermetic_check || FAIL=$((FAIL + 1))
     printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
     [ "$FAIL" -eq 0 ]
 }

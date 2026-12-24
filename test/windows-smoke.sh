@@ -9,6 +9,9 @@ set -u
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+
+# The host's package managers are off limits, whatever flags a test passes.
+. "$root/test/hermetic.sh"
 win_tmp=$(cygpath -m "$tmp" 2>/dev/null || echo "$tmp")
 export HOME="$win_tmp/home"
 unset XDG_CONFIG_HOME XDG_STATE_HOME
@@ -82,5 +85,6 @@ run "doctor" 0 doctor --dir "$cfg"
 run "an extra word is refused" 2 check --dir "$cfg" extra
 run "an unknown option is refused" 2 check --dir "$cfg" --nope
 
+hermetic_check || FAIL=$((FAIL + 1))
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

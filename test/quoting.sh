@@ -11,6 +11,9 @@ set -u
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+
+# The host's package managers are off limits, whatever flags a test passes.
+. "$root/test/hermetic.sh"
 mkdir -p "$tmp/bin"
 if [ -n "${SHTAR:-}" ]; then
     printf '#!/bin/sh\nexec "%s" "$@"\n' "$SHTAR" > "$tmp/bin/shtar"
@@ -130,7 +133,12 @@ cat > "$cfg/pkgs.lisp" <<LISP
 LISP
 export HOME=$tmp/home-pkgs
 mkdir -p "$HOME"
-"$shtar" check --dir "$cfg" --config "$cfg/pkgs.lisp" > "$tmp/pkgs.out" 2>&1
+# Its own dpkg-query, so the apt check answers without reaching the host.
+fakebin=$tmp/fakebin-pkgs
+mkdir -p "$fakebin"
+printf '#!/bin/sh\nexit 1\n' > "$fakebin/dpkg-query"
+chmod +x "$fakebin/dpkg-query"
+PATH="$fakebin:$PATH" "$shtar" check --dir "$cfg" --config "$cfg/pkgs.lisp" > "$tmp/pkgs.out" 2>&1
 code=$?
 if [ ! -e "$HOME/pwned" ] && ! grep -qE 'Unhandled |Backtrace|syntax error' "$tmp/pkgs.out"; then
     ok "a hostile package name and destination do not reach the shell as syntax"
@@ -139,5 +147,6 @@ else
     sed -n '1,8p' "$tmp/pkgs.out"
 fi
 
+hermetic_check || FAIL=$((FAIL + 1))
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

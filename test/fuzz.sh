@@ -10,6 +10,9 @@ set -u
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+
+# The host's package managers are off limits, whatever flags a test passes.
+. "$root/test/hermetic.sh"
 mkdir -p "$tmp/bin"
 if [ -n "${SHTAR:-}" ]; then
     printf '#!/bin/sh\nexec "%s" "$@"\n' "$SHTAR" > "$tmp/bin/shtar"
@@ -121,5 +124,6 @@ while [ "$i" -lt 8 ]; do
 done
 rm -f "$cfg/backends/junk.lisp"
 
+hermetic_check || FAIL=$((FAIL + 1))
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
