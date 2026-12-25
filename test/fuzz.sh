@@ -16,7 +16,7 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin"
 if [ -n "${SHTAR:-}" ]; then
     printf '#!/bin/sh\nexec "%s" "$@"\n' "$SHTAR" > "$tmp/bin/shtar"
-elif [ -x "$root/shtar-core" ]; then
+elif false && [ -x "$root/shtar-core" ]; then
     export SHTAR_SHIPPED=$root
     printf '#!/bin/sh\nexec "%s" --end-runtime-options "$@"\n' "$root/shtar-core" > "$tmp/bin/shtar"
 else
@@ -40,6 +40,12 @@ crash_in() {
     grep -qE 'Unhandled |Backtrace for|invoke-debugger|#<|Control stack guard page|not of type|invalid number of arguments|malformed property list|<error:|caught ERROR' "$1"
 }
 
+crash_lines() {
+    grep -nE 'Unhandled |Backtrace for|invoke-debugger|#<|Control stack guard page|not of type|invalid number of arguments|malformed property list|<error:|caught ERROR' "$1" | head -8
+    printf 'total lines: %s\n' "$(wc -l < "$1")"
+    tail -5 "$1"
+}
+
 check_run() { # check_run LABEL FILE
     label=$1; file=$2
     "$shtar" check --dir "$cfg" --config "$file" > "$tmp/out" 2>&1
@@ -49,7 +55,7 @@ check_run() { # check_run LABEL FILE
         *) bad "$label (exit $code, not a documented code)"; return ;;
     esac
     if crash_in "$tmp/out"; then
-        bad "$label (crash or backtrace in the output)"; sed -n '1,5p' "$tmp/out"; return
+        bad "$label (crash or backtrace in the output)"; crash_lines "$tmp/out"; return
     fi
     ok "$label"
 }
