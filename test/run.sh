@@ -2012,4 +2012,164 @@ printf '%s
 sh "$home/ghost.sh" >/dev/null 2>&1; code=$?
 expect_code "the emitted script skips it too" 0
 
+section
+### a check that could not run is not a statement that is absent ----------
+# A check program this machine does not have used to read as `no', so an absent
+# line looked satisfied and an owned orphan was dropped from the record.
+cat > "$cfg/backends/uncertain.lisp" <<'LISP'
+(defbackend uncertain
+  :check  "no-such-query {1}"
+  :apply  "mkdir -p \"$HOME/uncertain\" && : > \"$HOME/uncertain/\"{1}"
+  :revert "rm -f \"$HOME/uncertain/\"{1}")
+LISP
+printf '(absent (uncertain "x"))\n' > "$cfg/config.lisp"
+run sync --no-record
+expect_code "an absent line whose check cannot run fails" 1
+expect_in   "and is reported as a failure" "[FAIL] uncertain"
+expect_not_in "and is not called satisfied" "[ ok ] uncertain"
+cat > "$cfg/backends/held.lisp" <<'LISP'
+(defbackend held
+  :check  "test -f \"$HOME/held/\"{1}"
+  :apply  "mkdir -p \"$HOME/held\" && : > \"$HOME/held/\"{1}"
+  :revert "rm -f \"$HOME/held/\"{1}")
+LISP
+printf '(held "one")\n' > "$cfg/config.lisp"
+run sync
+expect_code "a thing is installed and recorded" 0
+cat > "$cfg/backends/held.lisp" <<'LISP'
+(defbackend held
+  :check  "no-such-query {1}"
+  :apply  "mkdir -p \"$HOME/held\" && : > \"$HOME/held/\"{1}"
+  :revert "rm -f \"$HOME/held/\"{1}")
+LISP
+printf '' > "$cfg/config.lisp"
+run sync
+expect_code "an orphan whose check cannot run fails" 1
+expect_in   "and names the program it could not run" "this machine has no no-such-query"
+expect_file "and the thing is left alone" "$home/held/one"
+cat > "$cfg/backends/held.lisp" <<'LISP'
+(defbackend held
+  :check  "test -f \"$HOME/held/\"{1}"
+  :apply  "mkdir -p \"$HOME/held\" && : > \"$HOME/held/\"{1}"
+  :revert "rm -f \"$HOME/held/\"{1}")
+LISP
+run check
+expect_code "the record entry is still there once the check can run again" 1
+expect_in   "so check still reports the orphan" "[orph] held"
+
+section
+### a statement the tool cannot check is not a pass ------------------------
+cat > "$cfg/backends/unprobed.lisp" <<'LISP'
+(defbackend unprobed
+  :apply  "true"
+  :revert "true")
+LISP
+printf '(unprobed "x")\n' > "$cfg/config.lisp"
+run check
+expect_code "check over a statement with no :check exits 1" 1
+expect_in   "and shows it as unverified" "[ ? ] unprobed"
+
+section
+### a listing that repeats itself is one item -------------------------------
+cat > "$cfg/backends/dupe.lisp" <<'LISP'
+(defbackend dupe
+  :check  "false"
+  :apply  "true"
+  :revert "echo removed >> \"$HOME/dupe.log\""
+  :list   "printf 'same\\nsame\\nother\\n'")
+LISP
+printf '' > "$cfg/config.lisp"
+run adopt dupe
+expect_code "adopt over a listing that repeats itself succeeds" 0
+if [ "$(printf '%s\n' "$out" | grep -c '^(dupe')" = 2 ]; then
+    ok "adopt names the repeated item once"
+else
+    bad "adopt names the repeated item once"; printf '%s\n' "$out" | head -5
+fi
+printf '(dupe "kept")\n' > "$cfg/config.lisp"
+run sync --prune --no-record --backend-dir "$cfg/backends"
+expect_code "prune over a listing that repeats itself succeeds" 0
+expect_lines "and removes the repeated item once" "$home/dupe.log" 2
+
+section
+### check does not promise a removal the guard will refuse ------------------
+cp -r "$root/lib" "$cfg/"
+cat > "$cfg/backends/gone.lisp" <<'LISP'
+(defbackend gone
+  :check  "test -f \"$HOME/gone/\"{1}"
+  :apply  "mkdir -p \"$HOME/gone\" && : > \"$HOME/gone/\"{1}"
+  :revert "rm -f \"$HOME/gone/\"{1}")
+LISP
+printf '(gone "one")\n' > "$cfg/config.lisp"
+run sync
+expect_file "the thing is installed and owned" "$home/gone/one"
+printf '(include "guard")\n(setf *guard-limit* 0)\n' > "$cfg/config.lisp"
+run check
+expect_code "check over an orphan the guard refuses exits 1" 1
+expect_in   "and says the guard will not remove it" "sync will not remove it"
+expect_not_in "and does not promise the removal" "sync will remove it"
+
+section
+### a policy that raises fails only the statement it judged ---------------
+cat > "$cfg/backends/pol.lisp" <<'LISP'
+(defun moody (statement)
+  (if (string= (arg-string (first (statement-args statement))) "slow")
+      (sb-ext:with-timeout 0.01 (sleep 1))
+      t))
+(defbackend pol
+  :when  moody
+  :check "false"
+  :apply "echo applied >> \"$HOME/pol.log\"")
+LISP
+printf '(pol "fine")\n(pol "slow")\n(pol "also")\n' > "$cfg/config.lisp"
+run check
+expect_code "check with a timed-out :when exits 1" 1
+expect_in   "the timed-out statement is the one that failed" "[FAIL] pol     slow"
+expect_in   "and the message names the backend and :when" "backend \"pol\": :when function signalled"
+expect_in   "the statement before it is still checked" "[ -- ] pol     fine"
+expect_in   "and the one after it too" "[ -- ] pol     also"
+run sync --no-record
+expect_code "sync with a timed-out :when exits 1" 1
+expect_lines "and the other two statements were still applied" "$home/pol.log" 2
+
+section
+### a statement with no apply command is a failure --------------------------
+cat > "$cfg/backends/noway.lisp" <<'LISP'
+(defbackend noway
+  :check "false")
+LISP
+printf '(noway "x")\n' > "$cfg/config.lisp"
+run sync --no-record
+expect_code "sync of a statement the backend cannot apply exits 1" 1
+expect_in   "and is reported as a failure" "[FAIL] noway"
+expect_in   "and says which action is missing" "has no apply command"
+run check
+expect_code "check over the same statement exits 1" 1
+
+section
+### init leaves no half-written config and reports a refused write as 3 -----
+run init "$tmp/fresh-again"
+expect_code "init writes a config" 0
+expect_no_file "and leaves no temporary file behind" "$tmp/fresh-again/config.tmp"
+mkdir -p "$home/locked"
+chmod 500 "$home/locked"
+if [ "$(id -u)" = 0 ]; then
+    ok "init into an unwritable directory is exit 3 (skipped: root writes through 500)"
+else
+    run init "$home/locked"
+    expect_code "init into an unwritable directory is exit 3" 3
+    expect_no_file "and leaves no config behind" "$home/locked/config.lisp"
+    expect_no_file "and no temporary file behind" "$home/locked/config.tmp"
+fi
+chmod 700 "$home/locked"
+
+section
+### the repl survives a form the reader refuses ---------------------------
+printf '(mark "repl")\n' > "$cfg/config.lisp"
+printf ')\n(+ 1 2)\n:quit\n' | "$SHTAR" repl > "$home/repl-bad.out" 2>&1
+code=$?
+expect_code "repl exits 0 after a reader error" 0
+expect_file_in "the reader's complaint is a message" "$home/repl-bad.out" "; unmatched"
+expect_file_in "and the next line still evaluates" "$home/repl-bad.out" "3"
+
 summary

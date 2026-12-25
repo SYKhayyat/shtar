@@ -13,13 +13,13 @@
     (if newline (subseq text 0 newline) text)))
 
 (defun lines (text)
-  "Non-empty trimmed lines of command output."
+  "Non-empty trimmed lines of command output, each once, in order."
   (let ((out '()))
     (with-input-from-string (in text)
       (loop for line = (read-line in nil nil)
             while line
             for trimmed = (string-trim '(#\Space #\Tab #\Return) line)
-            unless (zerop (length trimmed))
+            unless (or (zerop (length trimmed)) (member trimmed out :test #'string=))
               do (push trimmed out)))
     (nreverse out)))
 

@@ -39,7 +39,8 @@ config file twice does not run your hook twice."
   "Tell everyone on NAME, ignoring what they say and any mistake they make."
   (dolist (designator (reverse (hooks name)))
     (handler-case (call-hook designator arguments)
-      (error (condition)
+      (sb-sys:interactive-interrupt (condition) (error condition))
+      (serious-condition (condition)
         (format *error-output* "shtar: hook ~a, on ~a, failed: ~a~%"
                 designator (hook-key name) condition))))
   (values))

@@ -117,7 +117,7 @@ The unusual parts:
   instead of leaving it behind forever. `(absent (apt "telnet"))` says it in
   advance.
 
-It is about 3,400 lines of SBCL, MIT, and there is an honest comparison with
+It is about 4,200 lines of SBCL, MIT, and there is an honest comparison with
 chezmoi, home-manager, Ansible and NixOS in the repo (doc/comparison.org) --
 including where shtar loses.
 
@@ -187,7 +187,7 @@ config can add `defrenderer json` in four lines), and every result line carries
 the `file:line` of the form that produced it, because the reader tracks source
 positions.
 
-The core is under 3,400 lines and `make shape` fails the build if a file passes
+The core is about 4,200 lines and `make shape` fails the build if a file passes
 100 lines or a function passes 10. MIT.
 
 docker run --rm ghcr.io/sykhayyat/shtar, or the README.

@@ -71,19 +71,23 @@ dpkg-query)
             *) listed="$listed $1"; shift ;;
         esac
     done
-    [ -n "$listed" ] || listed=$(all)
+    [ -n "$listed" ] || listed='*'
     status=0
     for name in $listed; do
-        if installed "$name"; then
-            case $format in
-                *Version*) version "$name" ;;
-                *Status-Status*binary:Package*) printf 'installed %s\n' "$name" ;;
-                *Status-Status*) printf 'installed\n' ;;
-                *) echo "$name" ;;
-            esac
-        else
-            status=1
-        fi
+        if [ "$name" = '*' ]; then names=$(all); else names=$name; fi
+        for name in $names; do
+            if installed "$name"; then
+                case $format in
+                    *Version*) version "$name" ;;
+                    *Provides*) printf 'installed %s \n' "$name" ;;
+                    *Status-Status*binary:Package*) printf 'installed %s\n' "$name" ;;
+                    *Status-Status*) printf 'installed\n' ;;
+                    *) echo "$name" ;;
+                esac
+            else
+                status=1
+            fi
+        done
     done
     exit $status ;;
 
@@ -184,6 +188,7 @@ cargo)
     verb=$1
     shift
     case $verb in
+        --version) echo 'cargo 1.0' ;;
         install) for name in $(names "$@"); do
                      mkdir -p "$HOME/.cargo/bin"
                      printf '#!/bin/sh\nexit 0\n' > "$HOME/.cargo/bin/$(key "$name")"
@@ -222,6 +227,7 @@ git)
     verb=$1
     shift
     case $verb in
+        --version) echo 'git version 2.0' ;;
         clone) url=$(names "$@" | grep '://' | head -1)
                dest=$(names "$@" | tail -1)
                mkdir -p "$dest/.git" && printf '%s\n' "$url" > "$dest/.git/config" ;;

@@ -1,4 +1,12 @@
 (in-package :shtar.run)
+(defun covered-items (backend declared)
+  "The listed items DECLARED already covers, as the backend's :covers command says.
+A backend without one covers nothing beyond an exact name, which prune knows."
+  (let ((command (and (backend-covers backend) declared
+                      (command-for backend :covers declared))))
+    (when command
+      (multiple-value-bind (output code) (backend-sh backend command :stdout-only t)
+        (when (succeeded code) (lines output))))))
 (defun items (backend)
   "Everything BACKEND provides, or NIL when it cannot say. A Lisp backend returns
 the list; a command backend returns lines of text."
@@ -18,7 +26,8 @@ the list; a command backend returns lines of text."
             (backend-name backend) condition))))
 (defun lisp-list (backend)
   (let ((result (call-list (backend-lisp backend) (backend-timeout backend))))
-    (when (listp result) (mapcar #'princ-to-string result))))
+    (when (listp result)
+      (remove-duplicates (mapcar #'princ-to-string result) :test #'string= :from-end t))))
 (defun call-list (function seconds)
   (if seconds
       (sb-ext:with-timeout seconds (funcall function :list nil))

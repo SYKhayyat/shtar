@@ -1534,7 +1534,7 @@ LISP
     # Every key a backend can set is either driven here or named as a gap.
     for key in $declared; do
         case "$key" in when|retry|on-failure|timeout|after|parallel|list-complete) continue ;; esac
-        case "$key" in name|check|apply|revert|list|check-many|run|lock|lisp) continue ;; esac
+        case "$key" in name|check|apply|revert|list|check-many|covers|run|lock|lisp) continue ;; esac
         gap "the backend key :$key has no scenario in this fence"
     done
 }

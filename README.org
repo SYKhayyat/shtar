@@ -65,7 +65,7 @@ $ shtar sync --dir demo
 [chg ] dir      /home/shaul/shtar-demo/bin  (demo/config.lisp:11)
        mkdir -p '/home/shaul/shtar-demo/bin'
 ...
-5 statements: 2 ok, 3 changed
+5 statements: 1 ok, 4 changed
 
 $ shtar check --dir demo
 5 statements: 5 ok
@@ -107,6 +107,7 @@ sources in about a second, because they compile first.
 
 #+begin_src sh
 make install            # the image, on PATH, with its backends
+# non-root: make install PREFIX="$HOME/.local"  (put $HOME/.local/bin on PATH)
 shtar init              # write a config that already works
 shtar check             # 1: one thing missing
 shtar sync              # 0: made it so
@@ -204,6 +205,7 @@ binary, or a wrapper around curl plugs in with no API to learn.
 | `:revert`     | make it untrue; what `(absent ...)` runs                         |
 | `:list`       | one item per line on stdout, everything this backend provides    |
 | `:check-many` | one command for the whole group: prints the arguments it finds satisfied |
+| `:covers`     | given the declared names, prints the `:list` items they already cover |
 | `:list-complete` | `t` when `:list` is the whole truth, so one `:list` can answer `check` |
 | `:run`        | the command that receives the action word instead of templates   |
 | `:lisp`       | a function of (action, args) instead of any command              |
@@ -256,8 +258,9 @@ run from another directory.
                          (write-string "" s))
                        t)
               (:revert (ignore-errors (delete-file path)) t)
-              (:list   (mapcar #'pathname-name
-                               (directory (merge-pathnames "notes/*.*" "~/"))))))))
+              (:list   (mapcar #'file-namestring
+                               (directory (merge-pathnames "notes/*"
+                                                           (concatenate 'string (home) "/")))))))))
 #+end_src
 
 `:check`, `:apply` and `:revert` return a boolean (optionally with a second value
@@ -431,8 +434,8 @@ be traced back to the file that asked for it.
 
 * One rule about functions
 
-Everything in shtar is either a statement or a key in a backend file. Four keys
-take a function -- `:when`, `:on-failure`, `:lisp`, and the hooks -- and a function
+Everything in shtar is either a statement or a key in a backend file. Five keys
+take a function -- `:when`, `:on-failure`, `:lisp`, `:lock`, and the hooks -- and a function
 can be written **inline in the same file** or named from elsewhere. Both are one
 thing; there is no second file to go and edit.
 
@@ -476,13 +479,15 @@ A renderer is a function of the statement list. Two ship, and a config adds more
 (defrenderer json (statements)
   (with-output-to-string (out)
     (format out "[~%")
-    (dolist (s statements)
-      (format out "  {\"backend\":~a,\"args\":[~{~a~^,~}],\"absent\":~a},~%"
-              (json-string (statement-backend s))
-              (mapcar #'json-string
-                      (mapcar (lambda (a) (format nil "~a" a)) (statement-args s)))
-              (if (statement-inverted s) "true" "false")))
-    (format out "]~%")))
+    (loop for s in statements
+          for first = t then nil
+          do (unless first (format out ",~%"))
+             (format out "  {\"backend\":~a,\"args\":[~{~a~^,~}],\"absent\":~a}"
+                     (json-string (statement-backend s))
+                     (mapcar #'json-string
+                             (mapcar (lambda (a) (format nil "~a" a)) (statement-args s)))
+                     (if (statement-inverted s) "true" "false")))
+    (format out "~%]~%")))
 ```
 
 `sh` and `sexp` are in the tool because neither can be written in a config file

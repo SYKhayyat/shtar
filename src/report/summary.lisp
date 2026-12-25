@@ -23,8 +23,9 @@
   (count :failed results :key #'result-state))
 
 (defun unsatisfied (results)
-  "States that mean the machine does not match the file."
+  "States that mean the machine does not match the file; one it could not
+verify is not fine."
   (remove-if-not (lambda (result)
                    (member (result-state result)
-                           '(:missing :failed :drift :orphan)))
+                           '(:missing :failed :drift :orphan :unknown)))
                  results))

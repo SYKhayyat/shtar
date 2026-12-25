@@ -179,9 +179,15 @@ else
     printf '%s\n' "$out" | head -4
 fi
 
+fakegit() { # a git that answers --version and nothing else
+    printf '#!/bin/sh\ncase "${1:-}" in (--version) echo "git version 2.0" ;; (*) exit 1 ;; esac\n' > "$fakebin/git"
+    chmod 755 "$fakebin/git"
+}
+
 ## github: an ordinary directory is not a checkout ---------------------------
 newcase github-check
 shipped github
+fakegit
 mkdir -p "$home/project"
 printf '(github "https://example.invalid/repo" "~/project")\n' > "$cfg/config.lisp"
 out=$(cd "$home" && "$shtar" check --no-record --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
@@ -195,6 +201,7 @@ fi
 
 newcase github-absent
 shipped github
+fakegit
 mkdir -p "$home/Documents"
 printf 'keep\n' > "$home/Documents/keep.txt"
 printf '(absent (github "x" "~/Documents"))\n' > "$cfg/config.lisp"
@@ -210,6 +217,7 @@ fi
 ## github: a worktree or submodule has a .git file, not a directory ---------
 newcase github-worktree
 shipped github
+fakegit
 mkdir -p "$home/project"
 printf 'gitdir: ../.git/worktrees/project\n' > "$home/project/.git"
 printf '(github "https://example.invalid/repo" "~/project")\n' > "$cfg/config.lisp"
@@ -362,6 +370,120 @@ if [ "$code" = 0 ] && [ -f "$home/--dest" ] && grep -q content "$home/--dest"; t
 else
     bad "file: an option-looking destination is created as the file it names (exit $code)"
     printf '%s\n' "$out" | head -4
+fi
+
+## npm: a machine without npm prunes nothing and fails nothing --------------
+newcase npm-absent-prune
+shipped npm
+printf '(npm "typescript")\n' > "$cfg/config.lisp"
+mkdir -p "$home/empty"
+if [ -x "$root/shtar-core" ]; then
+    out=$(cd "$home" && PATH="$home/empty" SHTAR_GUARD=off "$shtar" sync --prune --no-record \
+          --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+    code=$?
+    if [ "$code" = 0 ] && printf '%s' "$out" | grep -qF '[skip] npm'; then
+        ok "npm: a machine without npm skips the line and prunes it as silence"
+    else
+        bad "npm: a machine without npm skips the line and prunes it as silence (exit $code)"
+        printf '%s\n' "$out" | head -5
+    fi
+else
+    ok "npm: a machine without npm is silence (skipped: no saved image)"
+fi
+
+## cargo and github: a missing manager named only in the check is still a skip
+newcase cargo-absent
+shipped cargo
+printf '(cargo "ripgrep")\n' > "$cfg/config.lisp"
+mkdir -p "$home/empty"
+if [ -x "$root/shtar-core" ]; then
+    out=$(cd "$home" && PATH="$home/empty" "$shtar" sync --no-record \
+          --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+    code=$?
+    if [ "$code" = 0 ] && printf '%s' "$out" | grep -qF 'this machine has no cargo'; then
+        ok "cargo: a machine without cargo skips the line, not fails it"
+    else
+        bad "cargo: a machine without cargo skips the line, not fails it (exit $code)"
+        printf '%s\n' "$out" | head -4
+    fi
+else
+    ok "cargo: a machine without cargo skips the line (skipped: no saved image)"
+fi
+
+newcase github-absent-manager
+shipped github
+printf '(github "https://example.invalid/repo" "~/project")\n' > "$cfg/config.lisp"
+mkdir -p "$home/empty"
+if [ -x "$root/shtar-core" ]; then
+    out=$(cd "$home" && PATH="$home/empty" "$shtar" sync --no-record \
+          --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+    code=$?
+    if [ "$code" = 0 ] && printf '%s' "$out" | grep -qF 'this machine has no git'; then
+        ok "github: a machine without git skips the line, not fails it"
+    else
+        bad "github: a machine without git skips the line, not fails it (exit $code)"
+        printf '%s\n' "$out" | head -4
+    fi
+else
+    ok "github: a machine without git skips the line (skipped: no saved image)"
+fi
+
+## github: the network command is bounded -----------------------------------
+out=$(cd "$home" && "$shtar" describe github --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+if printf '%s' "$out" | grep -qF ':timeout 300'; then
+    ok "github: the download backend names a :timeout"
+else
+    bad "github: the download backend names a :timeout"
+    printf '%s\n' "$out" | head -4
+fi
+
+## apt: a virtual package is satisfied by an installed provider ------------
+newcase apt-provides
+shipped apt
+cat > "$fakebin/dpkg-query" <<'SH'
+#!/bin/sh
+case "$*" in
+    *Provides*) printf 'installed libc6-dev libc-dev\ninstalled zlib1g:amd64 \n' ;;
+    *binary:Package*) printf 'installed libc6-dev\ninstalled zlib1g:amd64\n' ;;
+    *) exit 1 ;;
+esac
+SH
+cat > "$fakebin/apt-get" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$HOME/apt-get.log"
+SH
+chmod 755 "$fakebin/dpkg-query" "$fakebin/apt-get"
+printf '(apt "libc-dev")\n' > "$cfg/config.lisp"
+out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" check --no-record \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && printf '%s' "$out" | grep -qF '[ ok ] apt'; then
+    ok "apt: a virtual name an installed package provides checks as satisfied"
+else
+    bad "apt: a virtual name an installed package provides checks as satisfied (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+printf '(apt "libc-dev")\n(apt "zlib1g")\n' > "$cfg/config.lisp"
+out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" check --no-record \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && printf '%s' "$out" | grep -qF '2 statements: 2 ok'; then
+    ok "apt: the group check answers a provided name and a plain one"
+else
+    bad "apt: the group check answers a provided name and a plain one (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+rm -f "$home/apt-get.log"
+out=$(cd "$home" && PATH="$fakebin:$PATH" SHTAR_GUARD=off "$shtar" sync --prune --no-record \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && ! grep -q 'libc6-dev' "$home/apt-get.log" \
+   && grep -q 'remove.*zlib1g' "$home/apt-get.log"; then
+    ok "apt: --prune keeps the provider of a declared virtual name"
+else
+    bad "apt: --prune keeps the provider of a declared virtual name (exit $code)"
+    printf '%s\n' "$out" | head -6
+    sed -n '1,3p' "$home/apt-get.log" 2>/dev/null
 fi
 
 hermetic_check || FAIL=$((FAIL + 1))

@@ -34,6 +34,7 @@ putting them in, so a cargo package goes before the toolchain it needs."
 (defun guarded-group (group worker)
   "Run WORKER on GROUP; a mistake in it fails that group's statements, not the run."
   (handler-case (funcall worker group)
+    (sb-sys:interactive-interrupt (condition) (error condition))
     (serious-condition (condition)
       (failed-pairs (cdr group) condition))))
 

@@ -4,7 +4,7 @@
 (in-package :shtar.backend)
 
 (defparameter *backend-keys*
-  '(:check :apply :revert :list :check-many :run :after :parallel
+  '(:check :apply :revert :list :check-many :covers :run :after :parallel
     :list-complete :retry :timeout :when :on-failure :lisp :lock)
   "Every key a DEFBACKEND form may name.")
 
@@ -21,7 +21,7 @@
   (check-designators backend))
 
 (defun check-key-strings (backend)
-  (loop for slot in '(check apply revert list check-many run)
+  (loop for slot in '(check apply revert list check-many covers run)
         for value = (slot-value backend slot)
         unless (or (null value) (stringp value))
           do (fail 'backend-error "backend ~s: :~(~a~) takes a command string, not ~s"

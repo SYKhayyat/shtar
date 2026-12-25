@@ -32,6 +32,7 @@ word. Sugar and dispenser, same contract."
     (:apply (backend-apply backend))
     (:revert (backend-revert backend))
     (:list (backend-list backend))
+    (:covers (backend-covers backend))
     (:lock (and (stringp (backend-lock backend)) (backend-lock backend)))))
 
 (defun dispatch-command (backend action args)

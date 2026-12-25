@@ -19,8 +19,17 @@ VAR=value is an environment and not a program; a word with shell syntax in it --
 a quote, a redirect, a subshell -- means the shape is not one this can read, and
 guessing would skip a statement that was only badly quoted."
   (loop for word in (words command)
+        for inner = (assigned-program word)
+        when inner return inner
         unless (skippable-word-p word)
           return (and (plain-word-p word) word)))
+
+(defun assigned-program (word)
+  "The program in the command substitution of NAME=$(PROGRAM ..., or NIL."
+  (let ((at (search "$(" word)))
+    (when at
+      (let ((program (subseq word (+ at 2))))
+        (and (plusp (length program)) (plain-word-p program) program)))))
 
 (defun skippable-word-p (word)
   "An environment assignment, or a word that stands before the program."

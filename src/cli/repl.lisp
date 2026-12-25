@@ -32,9 +32,11 @@
           (t (read-complete line)))))
 (defun read-complete (text)
   "The form TEXT holds, reading more lines while its parentheses are open.
-End of input inside an open form drops the form and ends the session cleanly."
+End of input inside an open form drops the form and ends the session cleanly.
+A form the reader refuses is a message, not an exit: the prompt comes back."
   (handler-case (read-text text)
-    (end-of-file () (read-more text))))
+    (end-of-file () (read-more text))
+    (error (condition) (repl-say "~a" condition) (repl-form))))
 (defun read-more (text)
   "Ask for another line of the open form, or give up at end of input."
   (let ((more (more-text text)))

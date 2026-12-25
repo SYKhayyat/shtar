@@ -22,7 +22,8 @@ the config takes effect on the next run."
 (defun policy-answer (decide statement backend what &rest extra)
   "DECIDE called on STATEMENT and EXTRA; a mistake in it is a config error."
   (handler-case (apply decide statement extra)
-    (error (condition)
+    (sb-sys:interactive-interrupt (condition) (error condition))
+    (serious-condition (condition)
       (fail 'config-error "backend ~s: :~(~a~) function signalled: ~a"
             (backend-name backend) what condition))))
 

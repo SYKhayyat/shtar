@@ -11,6 +11,7 @@
   (:use :cl :shtar.conditions :shtar.functions :shtar.text :shtar.statement
         :shtar.backend :shtar.process :shtar.presence)
   (:import-from :shtar.process #:*env* #:*lock*)
-  (:export #:command-for #:probe #:enact #:items #:can-list-p
+  (:export #:command-for #:probe #:enact #:items #:can-list-p #:covered-items
+           #:enact-action #:absent-manager-p
            #:begin-facts #:end-facts #:forget-facts
            #:lock-of #:lock-capable-p #:*env* #:*lock* #:backend-env #:backend-sh))

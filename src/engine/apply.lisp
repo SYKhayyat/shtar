@@ -11,9 +11,19 @@
     (t (sync-probed backend statement table))))
 (defun sync-probed (backend statement table)
   (multiple-value-bind (state detail) (probe statement)
-    (cond ((eq state :satisfied) (sync-satisfied backend statement table))
-          ((eq state :failed) (make-result statement :failed detail))
-          (t (sync-apply backend statement table)))))
+    (case state
+      (:satisfied (sync-satisfied backend statement table))
+      (:failed (sync-probe-failed backend statement detail))
+      (t (sync-apply backend statement table)))))
+(defun sync-probe-failed (backend statement detail)
+  "A check that could not run is not a statement that is absent."
+  (let* ((absent (absent-manager-p backend (enact-action statement) statement))
+         (command (command-for backend :check (stmt-args statement))))
+    (if absent
+        (make-result statement :skipped
+                     (format nil "this machine has no ~a, so ~a was not attempted"
+                             absent command))
+        (make-result statement :failed detail))))
 (defun sync-satisfied (backend statement table)
   (run-hooks :statement-ok statement)
   (multiple-value-bind (now drift) (lock-drift backend statement table)

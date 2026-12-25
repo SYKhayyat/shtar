@@ -12,9 +12,12 @@
   (multiple-value-bind (state detail) (enact-statement statement)
     (when (eq state :changed) (forget-facts))
     (values state detail)))
+(defun enact-action (statement)
+  "The action that makes STATEMENT true: revert when it is absent, apply when not."
+  (if (stmt-inverted statement) :revert :apply))
 (defun enact-statement (statement)
   (let* ((backend (find-backend (stmt-backend statement)))
-         (action (if (stmt-inverted statement) :revert :apply))
+         (action (enact-action statement))
          (command (command-for backend action (stmt-args statement))))
     (if (and (null command) (not (backend-lisp backend)))
         (cannot-enact statement)
@@ -26,8 +29,8 @@
       (values :failed
               (format nil "backend ~s has no revert command, so it cannot be absent"
                       (stmt-backend statement)))
-      (values :drift
-              (format nil "backend ~s has no apply command: reported, not repaired"
+      (values :failed
+              (format nil "backend ~s has no apply command, so it cannot be made true"
                       (stmt-backend statement)))))
 
 (defun enact-command (backend action statement command)

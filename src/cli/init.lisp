@@ -46,7 +46,16 @@
     0))
 
 (defun write-starter (file)
-  (with-open-file (out file :direction :output :if-exists :error :external-format :utf-8)
+  "Write FILE whole or not at all: a torn starter is refused as already existing."
+  (let ((temp (make-pathname :defaults file :name "config" :type "tmp")))
+    (handler-case
+        (progn (write-starter-file temp)
+               (rename-file temp file))
+      (error (condition)
+        (ignore-errors (delete-file temp))
+        (fail 'run-error "the config could not be written at ~a: ~a" file condition)))))
+(defun write-starter-file (file)
+  (with-open-file (out file :direction :output :if-exists :supersede :external-format :utf-8)
     (write-string *starter-config* out)))
 
 (defun print-next-steps (directory)

@@ -30,7 +30,7 @@ mistake: a second definition in the *same* file is an error.")
 
 (defun backend-settings (keys)
   "Every struct slot but the name, with the function-valued ones resolved."
-  (append (loop for slot in '(:check :apply :revert :list :check-many :run :after
+  (append (loop for slot in '(:check :apply :revert :list :check-many :covers :run :after
                               :parallel :list-complete :retry :timeout)
                 for value = (getf keys slot)
                 when value append (list slot value))
