@@ -190,7 +190,7 @@ shipped github
 fakegit
 mkdir -p "$home/project"
 printf '(github "https://example.invalid/repo" "~/project")\n' > "$cfg/config.lisp"
-out=$(cd "$home" && "$shtar" check --no-record --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" check --no-record --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
 code=$?
 if [ "$code" = 1 ] && printf '%s' "$out" | grep -qF '[ -- ] github'; then
     ok "github: a directory without .git is reported missing, not checked out"
@@ -205,7 +205,7 @@ fakegit
 mkdir -p "$home/Documents"
 printf 'keep\n' > "$home/Documents/keep.txt"
 printf '(absent (github "x" "~/Documents"))\n' > "$cfg/config.lisp"
-out=$(cd "$home" && "$shtar" sync --no-record --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" sync --no-record --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
 code=$?
 if [ -f "$home/Documents/keep.txt" ]; then
     ok "github: absent refuses to delete a directory that is not a checkout"
@@ -221,7 +221,7 @@ fakegit
 mkdir -p "$home/project"
 printf 'gitdir: ../.git/worktrees/project\n' > "$home/project/.git"
 printf '(github "https://example.invalid/repo" "~/project")\n' > "$cfg/config.lisp"
-out=$(cd "$home" && "$shtar" check --no-record --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" check --no-record --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
 code=$?
 if [ "$code" = 0 ] && printf '%s' "$out" | grep -qF '[ ok ] github'; then
     ok "github: a worktree whose .git is a file is reported present"
@@ -230,7 +230,7 @@ else
     printf '%s\n' "$out" | head -4
 fi
 printf '(absent (github "x" "~/project"))\n' > "$cfg/config.lisp"
-out=$(cd "$home" && "$shtar" sync --no-record --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" sync --no-record --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
 code=$?
 if [ "$code" = 0 ] && [ ! -d "$home/project" ]; then
     ok "github: absent removes a worktree checkout, whose .git is a file"
@@ -443,8 +443,8 @@ shipped apt
 cat > "$fakebin/dpkg-query" <<'SH'
 #!/bin/sh
 case "$*" in
-    *Provides*) printf 'installed libc6-dev libc-dev\ninstalled zlib1g:amd64 \n' ;;
-    *binary:Package*) printf 'installed libc6-dev\ninstalled zlib1g:amd64\n' ;;
+    *Provides*) printf 'installed libc6-dev libc-dev\ninstalled zlib1g:amd64 \ninstalled curl \n' ;;
+    *binary:Package*) printf 'installed libc6-dev\ninstalled zlib1g:amd64\ninstalled curl\n' ;;
     *) exit 1 ;;
 esac
 SH
@@ -478,7 +478,8 @@ out=$(cd "$home" && PATH="$fakebin:$PATH" SHTAR_GUARD=off "$shtar" sync --prune 
       --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
 code=$?
 if [ "$code" = 0 ] && ! grep -q 'libc6-dev' "$home/apt-get.log" \
-   && grep -q 'remove.*zlib1g' "$home/apt-get.log"; then
+   && ! grep -q 'zlib1g' "$home/apt-get.log" \
+   && grep -q 'remove.*curl' "$home/apt-get.log"; then
     ok "apt: --prune keeps the provider of a declared virtual name"
 else
     bad "apt: --prune keeps the provider of a declared virtual name (exit $code)"
