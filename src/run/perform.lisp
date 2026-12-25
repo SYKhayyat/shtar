@@ -26,7 +26,7 @@ is one shape, below it there are two, and nothing else in the program knows."
 (defun lisp-result (done detail)
   (values (and done t) detail))
 (defun perform-command (backend action args)
-  (let ((command (command-for backend action args))
+  (let* ((command (command-for backend action args))
         (seconds (backend-timeout backend))
         (*env* (append *env* (backend-env backend)))
         (absent (missing command)))

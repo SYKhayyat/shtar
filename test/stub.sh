@@ -73,8 +73,8 @@ dpkg-query)
     done
     [ -n "$listed" ] || listed='*'
     status=0
-    for name in $listed; do
-        if [ "$name" = '*' ]; then names=$(all); else names=$name; fi
+    for wanted in $listed; do
+        if [ "$wanted" = '*' ]; then names=$(all); else names=$wanted; fi
         for name in $names; do
             if installed "$name"; then
                 case $format in
