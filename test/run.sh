@@ -1090,7 +1090,7 @@ out=$(PATH=/nonexistent "$interpreter" --noinform --non-interactive --disable-de
           --load "$root/run.lisp" -- sync --backend-dir "$root/backends" 2>&1)
 code=$?
 expect_code "a command backend still needs a shell, and says so" 1
-expect_in   "and the failure is the missing command" "not found"
+expect_in   "and the failure names the missing command" "this machine has no mkdir"
 
 cat > "$cfg/config.lisp" <<'LISP'
 (note "alpha")
