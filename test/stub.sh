@@ -62,6 +62,7 @@ dpkg)
 
 dpkg-query)
     # dpkg-query -W -f '${Version}' NAME   |   dpkg-query -f '${Package}' -W
+    set -f                        # a bare * in 'listed' means every package
     format=""
     listed=""
     while [ $# -gt 0 ]; do
