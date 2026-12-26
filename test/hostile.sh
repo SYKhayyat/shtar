@@ -157,6 +157,16 @@ if cmp -s "$tmp/utf8-file.out" "$tmp/utf8-stdin.out"; then
 else
     bad "a UTF-8 config on standard input reads the same as the file"
 fi
+use_home envempty
+mkdir -p "$HOME/.config/shtar"
+printf '(dir "~/envdir")\n' > "$HOME/.config/shtar/config.lisp"
+env SHTAR_DIR= XDG_CONFIG_HOME= XDG_STATE_HOME= HOME="$HOME" "$shtar" sync > "$tmp/out" 2>&1
+code=$?
+if [ "$code" = 0 ] && [ -d "$HOME/envdir" ] && [ -f "$HOME/.local/state/shtar/record.sexp" ]; then
+    ok "empty path environment values fall back to the documented defaults"
+else
+    bad "empty path environment values fall back to the documented defaults (exit $code)"
+fi
 # A config arriving through a pipe. The writer is its own sh process: the
 # parent shell never opens the FIFO, so there is no redirection rendezvous to
 # deadlock on macOS bash, and the wait is bounded so a hang is a named FAIL.

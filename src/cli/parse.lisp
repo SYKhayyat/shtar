@@ -10,6 +10,15 @@
   "Long options that are their own value.")
 (defun environment (name)
   (sb-ext:posix-getenv name))
+(defun environment-nonempty (name)
+  (let ((value (environment name)))
+    (and value (plusp (length value)) value)))
+(defun environment-path (name &optional suffix)
+  (let ((value (environment-nonempty name)))
+    (and value (concatenate 'string value (or suffix "")))))
+(defun home-directory ()
+  (or (environment-nonempty "HOME")
+      (let ((home (user-homedir-pathname))) (and home (namestring home)))))
 (defun arguments ()
   "The command line, minus the wrapper's separator when there is one. The saved
 image receives its words as they are; the script wrapper leaves a leading --."

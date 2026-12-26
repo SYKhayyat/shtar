@@ -1,10 +1,9 @@
 (in-package :shtar.cli)
 (defun shtar-directory (options)
   (or (getf options :dir)
-      (environment "SHTAR_DIR")
-      (and (environment "XDG_CONFIG_HOME")
-           (format nil "~a/shtar" (environment "XDG_CONFIG_HOME")))
-      (format nil "~a/.config/shtar" (or (environment "HOME") ""))))
+      (environment-nonempty "SHTAR_DIR")
+      (environment-path "XDG_CONFIG_HOME" "/shtar")
+      (format nil "~a/.config/shtar" (or (home-directory) ""))))
 (defun config-file (options)
   (or (getf options :config)
       (format nil "~a/config.lisp" (shtar-directory options))))
@@ -25,7 +24,7 @@ $SHTAR_SHIPPED names that directory outright, which a checkout and a test use."
       (let ((path (ignore-errors (probe-file (merge-pathnames (format nil "~a/" kind) root)))))
         (and path (string-right-trim "/" (namestring path)))))))
 (defun shipped-root ()
-  (let ((directory (or (environment "SHTAR_SHIPPED") (installed-root))))
+  (let ((directory (or (environment-nonempty "SHTAR_SHIPPED") (installed-root))))
     (and directory (ignore-errors (probe-file directory)) (as-directory directory))))
 (defun installed-root ()
   "PREFIX/share/shtar, from the binary's own directory: bin/shtar -> ../share/shtar."
@@ -44,10 +43,9 @@ $SHTAR_SHIPPED names that directory outright, which a checkout and a test use."
   "Machine state, so never in the config directory: that one is meant for git,
 and what one machine installed is not a fact about another."
   (or (getf options :record)
-      (and (environment "XDG_STATE_HOME")
-           (format nil "~a/shtar/record.sexp" (environment "XDG_STATE_HOME")))
+      (environment-path "XDG_STATE_HOME" "/shtar/record.sexp")
       (format nil "~a/.local/state/shtar/record.sexp"
-              (or (environment "HOME") ""))))
+              (or (home-directory) ""))))
 (defun absolute-pathname (thing)
   (merge-pathnames (shtar.text:home-expand (princ-to-string thing))))
 (defun absolute-directory (thing)
