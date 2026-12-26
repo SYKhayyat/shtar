@@ -52,7 +52,7 @@ argument can never end the comment line and run as a command."
                  (sh-quote a) (sh-quote b)))))
 (defun write-guard (out statement label action check command)
   (cond
-    ((null command) (write-no-command out statement label action))
+    ((null command) (write-no-command out statement action))
     ((null check) (format out "if ! { ~a ; }; then ~a; fi~%" command (failure-statement label action)))
     ((stmt-inverted statement)
      (format out "~@[if ~a; then ~]if ~a >/dev/null 2>&1; then if ! { ~a ; }; then ~a; fi; fi~@[; fi~]~%"
@@ -62,7 +62,7 @@ argument can never end the comment line and run as a command."
 (defun failure-statement (label action)
   "The shell that reports a failed LABEL and remembers it for the exit."
   (format nil "printf '%s\\n' ~a >&2; status=1" (sh-quote (format nil "shtar: ~a (~(~a~)) failed" label action))))
-(defun write-no-command (out statement label action)
+(defun write-no-command (out statement action)
   "A Lisp backend has no shell form, and the file says so instead of lying."
   (if (backend-lisp (find-backend (stmt-backend statement)))
       (format out "# backend ~a is a Lisp function: it has no shell form~%"
