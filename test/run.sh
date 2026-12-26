@@ -167,8 +167,8 @@ LISP
 
 run emit sh
 expect_code "emit exits 0" 0
-expect_in   "emit guards an apply with its check" "if ! {"
-expect_in   "emit inverts an absent statement" "then if ! { rm -f"
+expect_in   "emit guards an apply with its check" "if ! ("
+expect_in   "emit inverts an absent statement" "then if ! ( rm -f"
 
 section
 ### an empty user backends directory does not hide the shipped backends ----
@@ -2256,5 +2256,185 @@ code=$?
 expect_code "repl exits 0 after a reader error" 0
 expect_file_in "the reader's complaint is a message" "$home/repl-bad.out" "; unmatched"
 expect_file_in "and the next line still evaluates" "$home/repl-bad.out" "3"
+
+section
+### emit sh fails a check that cannot run instead of applying -------------
+cat > "$cfg/backends/uncertain.lisp" <<'LISP'
+(defbackend uncertain
+  :check  "no-such-query {1}"
+  :apply  "mkdir -p \"$HOME/uncertain\" && : > \"$HOME/uncertain/\"{1}"
+  :revert "rm -f \"$HOME/uncertain/\"{1}")
+LISP
+printf '(uncertain "x")\n' > "$cfg/config.lisp"
+run emit sh
+expect_code "emit sh writes the uncertain script" 0
+printf '%s\n' "$out" > "$home/uncertain.sh"
+sh "$home/uncertain.sh" >/dev/null 2>&1
+code=$?
+expect_code "the emitted script fails when the check program cannot run" 1
+expect_no_file "and does not run the action" "$home/uncertain/x"
+printf '(absent (uncertain "x"))\n' > "$cfg/config.lisp"
+run emit sh
+printf '%s\n' "$out" > "$home/uncertain-absent.sh"
+sh "$home/uncertain-absent.sh" >/dev/null 2>&1
+code=$?
+expect_code "the emitted absent script fails when the check program cannot run" 1
+
+section
+### emit sh only fails a missing action where sync would need it ------------
+cat > "$cfg/backends/checkonly.lisp" <<'LISP'
+(defbackend checkonly :check "true")
+LISP
+printf '(checkonly "x")\n' > "$cfg/config.lisp"
+run emit sh
+expect_code "emit sh writes the check-only script" 0
+printf '%s\n' "$out" > "$home/checkonly.sh"
+sh "$home/checkonly.sh" >/dev/null 2>&1
+code=$?
+expect_code "a check-only statement already satisfied exits 0" 0
+cat > "$cfg/backends/checkfalse.lisp" <<'LISP'
+(defbackend checkfalse :check "false")
+LISP
+printf '(absent (checkfalse "x"))\n' > "$cfg/config.lisp"
+run emit sh
+printf '%s\n' "$out" > "$home/checkfalse.sh"
+sh "$home/checkfalse.sh" >/dev/null 2>&1
+code=$?
+expect_code "a check-only absent statement already satisfied exits 0" 0
+
+section
+### emit sh omits an orphan its backend cannot revert -----------------------
+cat > "$cfg/backends/once.lisp" <<'LISP'
+(defbackend once
+  :check "test -f \"$HOME/once/{1}\""
+  :apply "mkdir -p \"$HOME/once\" && : > \"$HOME/once/\"{1}")
+LISP
+printf '(once "a")\n' > "$cfg/config.lisp"
+run sync
+expect_code "the one-way backend installs and records" 0
+expect_file "and the thing is there" "$home/once/a"
+: > "$cfg/config.lisp"
+run emit sh
+expect_code "emit sh writes the one-way orphan script" 0
+expect_not_in "the emitted script leaves out the unforgotten orphan" "no revert command"
+printf '%s\n' "$out" > "$home/once.sh"
+sh "$home/once.sh" >/dev/null 2>&1
+code=$?
+expect_code "the emitted script exits 0 for a forgotten orphan" 0
+expect_file "and leaves the unforgotten thing in place" "$home/once/a"
+run sync
+expect_code "sync forgets an orphan it cannot revert" 0
+expect_in "and says it was forgotten" "[forg]"
+
+section
+### emit sh reverts same-backend orphans in sync's order --------------------
+cat > "$cfg/backends/logorder.lisp" <<'LISP'
+(defbackend logorder
+  :check  "test -f \"$HOME/logs/{1}\""
+  :apply  "mkdir -p \"$HOME/logs\" && echo add {1} >> \"$HOME/order.log\" && : > \"$HOME/logs/\"{1}"
+  :revert "echo rm {1} >> \"$HOME/order.log\" && rm -f \"$HOME/logs/\"{1}")
+LISP
+printf '(logorder "a")\n(logorder "b")\n' > "$cfg/config.lisp"
+run sync
+expect_code "the logging backend installs both" 0
+: > "$cfg/config.lisp"
+run emit sh
+printf '%s\n' "$out" > "$home/logorder.sh"
+sh "$home/logorder.sh" >/dev/null 2>&1
+code=$?
+expect_code "the emitted orphan reverts succeed" 0
+if [ "$(tr '\n' ' ' < "$home/order.log")" = "add a add b rm b rm a " ]; then
+    ok "emit sh reverts same-backend orphans in sync's order"
+else
+    bad "emit sh reverts same-backend orphans in sync's order (got: $(tr '\n' ' ' < "$home/order.log"))"
+fi
+
+section
+### emit sexp keeps a newline in the config path inside its comment --------
+nlcfg=$(printf '%s/nl\n(dir "injected").lisp' "$cfg")
+printf '(mark "one")\n' > "$nlcfg"
+run emit sexp --config "$nlcfg"
+expect_code "emit sexp reads a config path with a newline" 0
+if printf '%s\n' "$out" | grep -q '^(dir "injected")'; then
+    bad "emit sexp keeps the path on the comment line"
+else
+    ok "emit sexp keeps the path on the comment line"
+fi
+rm -f "$nlcfg"
+
+section
+### emit sh runs each template in a subshell --------------------------------
+mkdir -p "$home/sub" "$home/work"
+cat > "$cfg/backends/here.lisp" <<'LISP'
+(defbackend here
+  :check "cd \"$HOME/sub\" && test -f marker"
+  :apply "cd \"$HOME/sub\" && : > marker")
+LISP
+cat > "$cfg/backends/exiter.lisp" <<'LISP'
+(defbackend exiter
+  :check "exit 1"
+  :apply ": > \"$HOME/exited\"")
+LISP
+printf '(here "x")\n(dir "after-dir")\n' > "$cfg/config.lisp"
+run emit sh
+expect_code "emit sh writes the stateful-template script" 0
+printf '%s\n' "$out" > "$home/stateful.sh"
+( cd "$home/work" && HOME=$home sh "$home/stateful.sh" >/dev/null 2>&1 )
+code=$?
+expect_code "a template's cd does not move the emitted script" 0
+expect_file "the later relative dir lands in the script's directory" "$home/work/after-dir"
+expect_no_file "and not in the directory the template cd'd to" "$home/sub/after-dir"
+printf '(exiter "x")\n' > "$cfg/config.lisp"
+run emit sh
+printf '%s\n' "$out" > "$home/stateful-exit.sh"
+( cd "$home/work" && HOME=$home sh "$home/stateful-exit.sh" >/dev/null 2>&1 )
+code=$?
+expect_code "a template's exit does not end the emitted script" 0
+expect_file "and the apply after the failed check runs" "$home/exited"
+
+section
+### emit sh keeps :after order through a :when-refused backend -------------
+cat > "$cfg/backends/base105.lisp" <<'LISP'
+(defbackend base105
+  :check "false"
+  :apply "echo base >> \"$HOME/order2.log\"")
+LISP
+cat > "$cfg/backends/mid105.lisp" <<'LISP'
+(defbackend mid105
+  :after (base105)
+  :when never105
+  :check "false"
+  :apply "echo mid >> \"$HOME/order2.log\"")
+LISP
+cat > "$cfg/backends/top105.lisp" <<'LISP'
+(defbackend top105
+  :after (mid105)
+  :check "false"
+  :apply "echo top >> \"$HOME/order2.log\"")
+LISP
+cat > "$cfg/config.lisp" <<'LISP'
+(top105 "x")
+(mid105 "x")
+(base105 "x")
+(defun never105 (statement) (declare (ignore statement)) nil)
+LISP
+rm -f "$home/order2.log"
+run sync
+expect_code "the :after chain through a refused backend syncs" 0
+if [ "$(cat "$home/order2.log" 2>/dev/null | tr -d '\n')" = "basetop" ]; then
+    ok "sync orders through the refused backend"
+else
+    bad "sync orders through the refused backend (got: $(cat "$home/order2.log" 2>/dev/null | tr -d '\n'))"
+fi
+rm -f "$home/order2.log"
+run emit sh
+expect_not_in "emit sh leaves out the refused statement" "echo mid"
+printf '%s\n' "$out" > "$home/order2.sh"
+sh "$home/order2.sh" >/dev/null 2>&1
+if [ "$(cat "$home/order2.log" 2>/dev/null | tr -d '\n')" = "basetop" ]; then
+    ok "emit sh keeps :after order through a refused backend"
+else
+    bad "emit sh keeps :after order through a refused backend (got: $(cat "$home/order2.log" 2>/dev/null | tr -d '\n'))"
+fi
 
 summary

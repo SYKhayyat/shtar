@@ -15,19 +15,21 @@
        (format out "status=0~%")
        (write-groups out statements nil nil table)
        ;; what sync would take out because its line is gone -- part of the run
-       (write-groups out (orphan-statements statements entries) t t table)
+       (write-groups out (reverse (orphan-statements statements entries)) t t table)
        (format out "exit $status~%")))))
 
 (defun write-groups (out statements reverse orphan table)
   "Write each backend group in the order SYNC runs it, skipping :when refusals."
-  (dolist (group (renderable statements reverse))
-    (write-backend-env out (car group))
-    (dolist (pair (cdr group))
-      (write-one out (cdr pair) orphan table))))
+  (dolist (group (ordered-groups statements reverse))
+    (let ((pairs (kept-pairs group)))
+      (when pairs
+        (write-backend-env out (car group))
+        (dolist (pair pairs)
+          (write-one out (cdr pair) orphan table))))))
 
-(defun renderable (statements reverse)
-  "STATEMENTS whose :when accepts them, ordered as the engine runs them."
-  (ordered-groups (remove-if-not #'applicable-p statements) reverse))
+(defun kept-pairs (group)
+  "GROUP's statements whose :when accepts them."
+  (remove-if-not (lambda (pair) (applicable-p (cdr pair))) (cdr group)))
 
 (defun ordered-groups (statements reverse)
   "STATEMENTS grouped by backend in layers, reversed for removals."
@@ -59,7 +61,8 @@
        (write-statement out statement)))))
 (defun write-statement (out statement)
   (when (stmt-site statement)
-    (format out "~%;; ~a:~a~%" (car (stmt-site statement)) (cdr (stmt-site statement))))
+    (format out "~%;; ~a:~a~%" (comment-text (car (stmt-site statement)))
+            (cdr (stmt-site statement))))
   (format out "~a~a~{ ~s~}~a~%"
           (if (stmt-inverted statement) "(absent (" "(")
           (stmt-backend statement)

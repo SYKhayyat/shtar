@@ -71,7 +71,8 @@
      (:module "render"
       :serial t
       :components ((:file "package") (:file "registry") (:file "define")
-                   (:file "vocabulary") (:file "builtins") (:file "guarded")))
+                   (:file "vocabulary") (:file "guard") (:file "guarded")
+                   (:file "builtins")))
      (:module "report"
       :serial t
       :components ((:file "package") (:file "results") (:file "summary")))

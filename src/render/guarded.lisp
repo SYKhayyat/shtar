@@ -44,31 +44,24 @@ argument can never end the comment line and run as a command."
 (defun control-char-p (char)
   "A character that would break the line the comment sits on."
   (or (< (char-code char) 32) (= (char-code char) 127)))
-(defun absent-gate (check command)
-  (let ((a (shtar.presence:program-of check))
-        (b (shtar.presence:program-of command)))
-    (and a b
-         (format nil "command -v ~a >/dev/null 2>&1 || command -v ~a >/dev/null 2>&1"
-                 (sh-quote a) (sh-quote b)))))
 (defun write-guard (out statement label action check command)
   (cond
-    ((null command) (write-no-command out statement action))
-    ((null check) (format out "if ! { ~a ; }; then ~a; fi~%" command (failure-statement label action)))
-    ((stmt-inverted statement)
-     (format out "~@[if ~a; then ~]if ~a >/dev/null 2>&1; then if ! { ~a ; }; then ~a; fi; fi~@[; fi~]~%"
-             (absent-gate check command) check command (failure-statement label action) (absent-gate check command)))
-    (t (format out "~@[if ~a; then ~]if ! { ~a ; } >/dev/null 2>&1; then if ! { ~a ; }; then ~a; fi; fi~@[; fi~]~%"
-               (absent-gate check command) check command (failure-statement label action) (absent-gate check command)))))
-(defun failure-statement (label action)
-  "The shell that reports a failed LABEL and remembers it for the exit."
-  (format nil "printf '%s\\n' ~a >&2; status=1" (sh-quote (format nil "shtar: ~a (~(~a~)) failed" label action))))
-(defun write-no-command (out statement action)
-  "A Lisp backend has no shell form, and the file says so instead of lying."
+    ((null command) (write-no-command out statement label action check))
+    ((null check) (format out "if ! ( ~a ); then ~a; fi~%" command (failure-statement label action)))
+    (t (write-checked-guard out statement label action check command))))
+(defun write-checked-guard (out statement label action check command)
+  "The guarded statement, or its failure when the check program is missing."
+  (let ((guard (checked-guard statement label action check command))
+        (missing (missing-check-test check command)))
+    (if missing
+        (format out "if ~a; then ~a; else ~a; fi~%" missing (failure-statement label action) guard)
+        (format out "~a~%" guard))))
+(defun write-no-command (out statement label action check)
+  "A Lisp backend has no shell form; a missing action fails where sync acts."
   (if (backend-lisp (find-backend (stmt-backend statement)))
       (format out "# backend ~a is a Lisp function: it has no shell form~%"
               (stmt-backend statement))
-      (format out "printf '%s\\n' ~a >&2; status=1~%"
-              (sh-quote (format nil "shtar: no ~(~a~) command in backend ~a" action (stmt-backend statement))))))
+      (write-action-failure out statement label action check)))
 (defun write-env (out)
   "The environment a backend script needs, baked in at emit time."
   (dolist (assignment shtar.run:*env*)

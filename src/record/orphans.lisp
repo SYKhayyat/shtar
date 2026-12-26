@@ -17,7 +17,11 @@ the machine has."
     table))
 
 (defun orphan-statements (statements &optional (entries (record-entries)))
-  "The orphans whose backend still exists, as statements that revert them."
+  "The orphans whose backend still exists and can revert them."
   (loop for entry in (orphans statements entries)
-        when (member (getf entry :backend) (backend-names) :test #'string=)
+        for name = (getf entry :backend)
+        for backend = (and (member name (backend-names) :test #'string=)
+                           (find-backend name))
+        when (and backend (or (backend-revert backend) (backend-run backend)
+                              (backend-lisp backend)))
           collect (entry-statement entry)))
