@@ -2337,6 +2337,7 @@ LISP
 printf '(logorder "a")\n(logorder "b")\n' > "$cfg/config.lisp"
 run sync
 expect_code "the logging backend installs both" 0
+expect_file "the logging backend made its marker" "$home/logs/a"
 : > "$cfg/config.lisp"
 run emit sh
 printf '%s\n' "$out" > "$home/logorder.sh"
@@ -2346,7 +2347,7 @@ expect_code "the emitted orphan reverts succeed" 0
 if [ "$(tr '\n' ' ' < "$home/order.log")" = "add a add b rm b rm a " ]; then
     ok "emit sh reverts same-backend orphans in sync's order"
 else
-    bad "emit sh reverts same-backend orphans in sync's order (got: $(tr '\n' ' ' < "$home/order.log"))"
+    bad "emit sh reverts same-backend orphans in sync's order (got: $(tr '\n' ' ' < "$home/order.log"); script: $(tr '\n' '|' < "$home/logorder.sh"))"
 fi
 
 section
