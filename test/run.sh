@@ -850,8 +850,8 @@ run init "$tmp/fresh"
 expect_code "init never overwrites a config" 2
 run init "$tmp/fresh space"
 expect_code "init accepts a directory with a space" 0
-expect_in   "and quotes the directory in the check command" "shtar check --dir '$tmp/fresh space'"
-expect_in   "and quotes the directory in the sync command" "shtar sync --dir '$tmp/fresh space'"
+expect_in   "and quotes the directory in the check command" "shtar check --dir '$tmp/fresh space/'"
+expect_in   "and quotes the directory in the sync command" "shtar sync --dir '$tmp/fresh space/'"
 
 run init "$tmp/starter-dash"
 expect_code "init writes a config for the dash-path template" 0
