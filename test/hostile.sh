@@ -99,6 +99,10 @@ invariant "forget --config with a backend" 2 "$shtar" forget --config "$tmp/x.li
 use_home config
 invariant "missing config" 2 "$shtar" check --dir "$cfg" --config "$tmp/nope.lisp"
 invariant "config is a directory" 2 "$shtar" check --dir "$cfg" --config "$cfg"
+invariant "a wildcard config path is a config error" 2 "$shtar" check --dir "$cfg" --config "$tmp/nosuch*.lisp"
+expect_in "cannot read" "$tmp/out" "and the wildcard path says it cannot be read"
+invariant "doctor with a wildcard config path does not break" 1 "$shtar" doctor --dir "$cfg" --config "$tmp/nosuch*.lisp"
+invariant "a user command with a wildcard config path is a config error" 2 "$shtar" nosuchverb --dir "$cfg" --config "$tmp/nosuch*.lisp"
 printf ';; caf\xe9\n(dir "~/x")\n' > "$tmp/latin.lisp"
 invariant "latin-1 config bytes do not crash" "1 2" "$shtar" check --dir "$cfg" --config "$tmp/latin.lisp"
 printf '(\n' > "$tmp/unbalanced.lisp"

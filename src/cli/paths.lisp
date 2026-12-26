@@ -22,11 +22,11 @@ Later directories win in LOAD-BACKENDS, so a user backend shadows a shipped one.
 $SHTAR_SHIPPED names that directory outright, which a checkout and a test use."
   (let ((root (shipped-root)))
     (when root
-      (let ((path (probe-file (merge-pathnames (format nil "~a/" kind) root))))
+      (let ((path (ignore-errors (probe-file (merge-pathnames (format nil "~a/" kind) root)))))
         (and path (string-right-trim "/" (namestring path)))))))
 (defun shipped-root ()
   (let ((directory (or (environment "SHTAR_SHIPPED") (installed-root))))
-    (and directory (probe-file directory) (as-directory directory))))
+    (and directory (ignore-errors (probe-file directory)) (as-directory directory))))
 (defun installed-root ()
   "PREFIX/share/shtar, from the binary's own directory: bin/shtar -> ../share/shtar."
   (let ((binary (binary-path)))
@@ -57,7 +57,7 @@ and what one machine installed is not a fact about another."
 (defun resolved-config-path (file)
   (let* ((full (absolute-pathname file))
          (parent (make-pathname :defaults full :name nil :type nil :version nil)))
-    (if (probe-file parent)
+    (if (ignore-errors (probe-file parent))
         (merge-pathnames (file-namestring full) (truename parent))
         full)))
 (defun config-identity (options)
@@ -65,7 +65,7 @@ and what one machine installed is not a fact about another."
 standard input -- a config with no name has nothing to come back to."
   (let ((file (config-file options)))
     (unless (string= file "-")
-      (namestring (or (probe-file file) (resolved-config-path file))))))
+      (namestring (or (ignore-errors (probe-file file)) (resolved-config-path file))))))
 (defun prepare (options)
   "Decide every derived path once, for the backends and for this run."
   (setf shtar.run:*env* (backend-environment options)

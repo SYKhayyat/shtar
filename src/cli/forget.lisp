@@ -43,7 +43,7 @@ section whose config file is gone, or --config PATH for that one."
 (defun forget-section ()
   (let ((key *record-key*))
     (unless key (fail 'config-error "forget --config needs a config file path"))
-    (when (probe-file key)
+    (when (ignore-errors (probe-file key))
       (fail 'config-error "~a still exists: its section is live" key))
     (multiple-value-bind (dropped kept) (shtar.record:forget-config key)
       (declare (ignore kept))

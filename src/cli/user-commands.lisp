@@ -2,7 +2,7 @@
 (in-package :shtar.cli)
 (defun require-config (verb options)
   (let ((file (config-file options)))
-    (unless (or (string= file "-") (probe-file file))
+    (unless (or (string= file "-") (ignore-errors (probe-file file)))
       (fail 'config-error
             "~(~a~) is not a shtar verb, and there is no config at ~a to define one. Try --help."
             (symbol-name verb) file))))

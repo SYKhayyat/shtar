@@ -31,7 +31,7 @@ back in: shtar emit sexp | shtar check --config -"
 
 (defun file-directory-p (path)
   "Is PATH an existing directory on disk?"
-  (let ((found (probe-file path)))
+  (let ((found (ignore-errors (probe-file path))))
     (and found (null (pathname-name found)))))
 
 (defun decode-utf8 (bytes)
