@@ -36,6 +36,11 @@ mkdir -p "$cfg"
 unset XDG_CONFIG_HOME XDG_STATE_HOME
 export XDG_CACHE_HOME=$tmp/cache
 
+# The development wrapper compiles the system its first time out, and a compile
+# note (#<CL-SOURCE-FILE ...>) only imitates the shape of a crash. That is the
+# build, not an answer, so it is spent here before anything is measured.
+"$shtar" --version >/dev/null 2>&1
+
 use_home() {
     export HOME=$tmp/home-$1
     mkdir -p "$HOME"
