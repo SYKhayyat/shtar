@@ -130,6 +130,9 @@ awk 'BEGIN{s="";for(i=0;i<200000;i++)s=s "y";print "(dir \"" s "\")"}' > "$tmp/h
 invariant "a 200 KB argument" 1 "$shtar" check --dir "$cfg" --config "$tmp/huge.lisp"
 : > "$tmp/empty.lisp"
 invariant "empty config" 0 "$shtar" check --dir "$cfg" --config "$tmp/empty.lisp"
+printf '(dir "~/before-eof")\n:eof\n(dir "~/after-eof")\n' > "$tmp/eofkw.lisp"
+invariant "a top-level :eof keyword does not end the config" 1 "$shtar" check --dir "$cfg" --config "$tmp/eofkw.lisp"
+expect_in "~/after-eof" "$tmp/out" "and forms after :eof are still read"
 # A config arriving through a pipe. The writer is its own sh process: the
 # parent shell never opens the FIFO, so there is no redirection rendezvous to
 # deadlock on macOS bash, and the wait is bounded so a hang is a named FAIL.
