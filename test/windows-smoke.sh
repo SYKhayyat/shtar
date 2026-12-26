@@ -88,7 +88,7 @@ run "an unknown option is refused" 2 check --dir "$cfg" --nope
 if sh "$root/test/backends.sh" > "$tmp/backends.log" 2>&1; then
     ok "the stub backend tests pass"
 else
-    bad "the stub backend tests pass"; tail -20 "$tmp/backends.log"
+    bad "the stub backend tests pass"; grep -A6 '^FAIL' "$tmp/backends.log"; tail -5 "$tmp/backends.log"
 fi
 # Same promises on Windows: reader depth, config errors, edit validation, managers, guard.
 awk 'BEGIN{s="";for(i=0;i<20000;i++)s=s "(";for(i=0;i<20000;i++)s=s ")";print "#;x " s}' > "$win_tmp/discard.lisp"
