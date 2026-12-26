@@ -496,6 +496,33 @@ else
     sed -n '1,3p' "$home/apt-get.log" 2>/dev/null
 fi
 
+## pipx: a tool name is matched as a fixed string, not a grep pattern ------
+newcase pipx-regex
+shipped pipx
+cat > "$fakebin/pipx" <<'SH'
+#!/bin/sh
+case "${1:-}" in
+    (list) printf 'foo-bar 1.0\n' ;;
+    (install)
+        shift
+        for word in "$@"; do
+            case $word in (--) ;; (*) printf '%s\n' "$word" >> "$HOME/installed.log" ;; esac
+        done ;;
+    (*) exit 0 ;;
+esac
+SH
+chmod 755 "$fakebin/pipx"
+printf '(pipx "foo.bar")\n' > "$cfg/config.lisp"
+out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" sync --no-record \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && grep -qxF 'foo.bar' "$home/installed.log" 2>/dev/null; then
+    ok "pipx: a dot in a tool name does not match a different installed tool"
+else
+    bad "pipx: a dot in a tool name does not match a different installed tool (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+
 hermetic_check || FAIL=$((FAIL + 1))
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
