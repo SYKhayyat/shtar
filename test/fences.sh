@@ -1829,11 +1829,23 @@ fence_configs() {
         dir=$home/.config/shtar
         machine "$home"
         mkdir -p "$dir"
-        cp -r "$root/$(dirname "$file")/." "$dir/"
+        sourcedir=$(dirname "$file")
+        cp -r "$root/$sourcedir/." "$dir/"
+        # A config that names its own directory beside itself (the example's
+        # ~/.config/shtar/example/notes.rc) needs that directory under its name.
+        if [ "$sourcedir" != "." ]; then
+            cp -r "$root/$sourcedir" "$dir/$(basename "$sourcedir")"
+        fi
         on "$home" sync --dir "$dir"
         expect_code   "$file: syncs" 0
         expect_not_in "$file: with nothing failing" "[FAIL]"
         expect_not_in "$file: and nothing skipped" "[skip]"
+        dangling=$(find "$home" -type l -exec sh -c 'for link; do [ -e "$link" ] || printf "%s\n" "$link"; done' sh {} +)
+        if [ -z "$dangling" ]; then
+            ok "$file: nothing it linked is dangling"
+        else
+            bad "$file: nothing it linked is dangling ($dangling)"
+        fi
         snapshot "$home" > "$tmp/configs/$name/before"
         on "$home" sync --dir "$dir"
         expect_code   "$file: a second sync exits 0" 0
