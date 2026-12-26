@@ -124,6 +124,9 @@ if grep -qF 'nest deeper' "$tmp/out"; then bad "and its parentheses were not cou
 awk 'BEGIN{s="";for(i=0;i<600;i++)s=s "(";for(i=0;i<600;i++)s=s ")";print "#| #| |# " s " |#"}' > "$tmp/nested-comment.lisp"
 invariant "a nested block comment is not refused for parentheses" 0 "$shtar" check --dir "$cfg" --config "$tmp/nested-comment.lisp"
 if grep -qF 'nest deeper' "$tmp/out"; then bad "and comment parentheses were not counted"; else ok "and comment parentheses were not counted"; fi
+printf '#| outer #| inner |# still outer\n|# (bogus)\n' > "$tmp/nested-line.lisp"
+invariant "a form after a nested block comment is read on its own line" 2 "$shtar" check --dir "$cfg" --config "$tmp/nested-line.lisp"
+expect_in "$tmp/nested-line.lisp:2" "$tmp/out" "and the error names line 2"
 printf '(sb-ext:with-timeout 0.01 (loop))\n' > "$tmp/timeout-form.lisp"
 invariant "a config form that times out is a config error" 2 "$shtar" check --dir "$cfg" --config "$tmp/timeout-form.lisp"
 awk 'BEGIN{s="";for(i=0;i<200000;i++)s=s "y";print "(dir \"" s "\")"}' > "$tmp/huge.lisp"

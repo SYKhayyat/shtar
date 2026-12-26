@@ -31,8 +31,7 @@ comments skipped, so a site names the form's line, not the blank line before it.
           ((char= (char text at) #\;)
            (values (or (position #\Newline text :start at) size) nil))
           ((and (< (1+ at) size) (char= (char text at) #\#) (char= (char text (1+ at)) #\|))
-           (let ((end (search "|#" text :start2 (+ at 2))))
-             (values (if end (+ end 2) size) nil)))
+           (values (depth-skip-block text at) nil))
           (t (values at t)))))
 (defun eval-form (form package site)
   "Evaluate FORM in PACKAGE with SITE, keeping stdout clean and compiler chatter quiet."
