@@ -40,6 +40,7 @@ cat > "$tmp/cfg/config.lisp" <<'LISP'
 (symlink "~/plain" (concatenate 'string "~/link " (string #\Tab) "tab"))
 (pipe "with space")
 (pipe (concatenate 'string "uni-é-✓"))
+(pipe 'symbol-pipe)
 LISP
 
 PASS=0
@@ -64,7 +65,12 @@ fi
 if sh -n "$tmp/first.sh"; then ok "and that shell run is valid shell"; else bad "and that shell run is valid shell"; fi
 
 count=$(grep -c '^(' "$tmp/first.lisp")
-if [ "$count" = "9" ]; then ok "all nine statements are in the config"; else bad "all nine statements are in the config (found $count)"; fi
+if [ "$count" = "10" ]; then ok "all ten statements are in the config"; else bad "all ten statements are in the config (found $count)"; fi
+if grep -qF '(pipe "symbol-pipe")' "$tmp/first.lisp"; then
+    ok "a quoted symbol argument keeps the case arg-string gives it"
+else
+    bad "a quoted symbol argument keeps the case arg-string gives it"
+fi
 
 hermetic_check || FAIL=$((FAIL + 1))
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"

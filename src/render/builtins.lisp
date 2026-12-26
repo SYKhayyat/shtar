@@ -69,5 +69,5 @@
   (typecase arg
     (string arg)                      ; a string prints as a string
     (number arg)
-    (symbol (symbol-name arg))        ; symbols print as symbols
+    (symbol (string-downcase (symbol-name arg)))  ; symbols print as arg-string reads them
     (t (princ-to-string arg))))
