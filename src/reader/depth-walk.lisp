@@ -6,11 +6,11 @@
 
 (defstruct (depth-state (:conc-name ds-))
   "The cursor and running counts of one text-depth pass."
-  (i 0) (depth 0) (top 0) (pending 0) (stack '()))
+  (i 0) (depth 0) (top 0) (pending 0) (guard 0) (stack '()))
 
 (defun ds-raise (s)
   "Record the depth of S with its pending quote prefixes counted in."
-  (setf (ds-top s) (max (ds-top s) (+ (ds-depth s) (ds-pending s)))))
+  (setf (ds-top s) (max (ds-top s) (+ (ds-depth s) (ds-pending s) (ds-guard s)))))
 
 (defun ds-note (s)
   "Record the depth of S with pending prefixes, then clear the pending count."
@@ -27,6 +27,8 @@
   (cond ((depth-two-char-p text i #\# #\\) (ds-note s) (setf (ds-i s) (min (+ i 3) n)))
         ((depth-two-char-p text i #\# #\;) (incf (ds-pending s)) (ds-raise s)
          (setf (ds-i s) (+ i 2)))
+        ((or (depth-two-char-p text i #\# #\+) (depth-two-char-p text i #\# #\-))
+         (incf (ds-guard s)) (ds-raise s) (setf (ds-i s) (+ i 2)))
         (t (incf (ds-pending s)) (ds-raise s)
            (setf (ds-i s) (+ i (if (and (char= c #\#) (< (1+ i) n)) 2 1))))))
 

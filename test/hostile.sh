@@ -112,6 +112,12 @@ invariant "two thousand reader discards in a row" 2 "$shtar" check --dir "$cfg" 
 if grep -qF 'nest deeper' "$tmp/out"; then ok "and the discards are counted as reader depth"; else bad "and the discards are counted as reader depth"; fi
 awk 'BEGIN{s="";for(i=0;i<20000;i++)s=s "\047";print s "x"}' > "$tmp/quotes.lisp"
 invariant "twenty thousand quote prefixes" 2 "$shtar" check --dir "$cfg" --config "$tmp/quotes.lisp"
+awk 'BEGIN{s="";for(i=0;i<20000;i++)s=s "#.";print s "1"}' > "$tmp/evalchain.lisp"
+invariant "twenty thousand read-time evaluations in a row" 2 "$shtar" check --dir "$cfg" --config "$tmp/evalchain.lisp"
+if grep -qF 'nest deeper' "$tmp/out"; then ok "and the read-time evaluations are counted as reader depth"; else bad "and the read-time evaluations are counted as reader depth"; fi
+awk 'BEGIN{s="";for(i=0;i<20000;i++)s=s "#+sbcl ";print s "1"}' > "$tmp/guardchain.lisp"
+invariant "twenty thousand feature guards in a row" 2 "$shtar" check --dir "$cfg" --config "$tmp/guardchain.lisp"
+if grep -qF 'nest deeper' "$tmp/out"; then ok "and the feature guards are counted as reader depth"; else bad "and the feature guards are counted as reader depth"; fi
 awk 'BEGIN{s="";for(i=0;i<600;i++)s=s "(";for(i=0;i<600;i++)s=s ")";printf "(defparameter *bar* (quote |%s|))\n", s}' > "$tmp/bar.lisp"
 invariant "a legal escaped symbol is not refused for parentheses" 0 "$shtar" check --dir "$cfg" --config "$tmp/bar.lisp"
 if grep -qF 'nest deeper' "$tmp/out"; then bad "and its parentheses were not counted"; else ok "and its parentheses were not counted"; fi
@@ -195,6 +201,8 @@ invariant "a record with #. never evaluates" 3 "$shtar" sync --dir "$cfg"
 if [ -e /tmp/shtar-hostile-pwn ]; then bad "a record with #. never evaluates (the code ran)"; rm -f /tmp/shtar-hostile-pwn; else ok "a record with #. never evaluates"; fi
 awk 'BEGIN{s="(:config \"/x\" :entries (";for(i=0;i<20000;i++)s=s "(";for(i=0;i<20000;i++)s=s ")";print s "))"}' > "$rec"
 invariant "a deeply nested record is exit 3" 3 "$shtar" check --dir "$cfg"
+awk 'BEGIN{s="(:config \"/x\" :entries (";for(i=0;i<20000;i++)s=s "#+sbcl ";print s "nil))"}' > "$rec"
+invariant "a record with a feature-guard chain is exit 3" 3 "$shtar" check --dir "$cfg"
 rm -f "$rec" "$rec.lock" "$rec".*
 if [ "$(id -u)" = 0 ]; then
     ok "an unwritable record directory is exit 3 (skipped: root writes through 500)"

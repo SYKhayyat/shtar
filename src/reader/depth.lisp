@@ -16,11 +16,14 @@
        (char= (char text (1+ i)) b)))
 
 (defun depth-prefix-p (text i)
-  "Does a quote prefix, a #\\ literal or a #; comment start at I?"
+  "Does a quote prefix, a #\\ literal, or a reader dispatch prefix start at I?"
   (or (member (char text i) '(#\' #\` #\,) :test #'char=)
       (depth-two-char-p text i #\# #\')
       (depth-two-char-p text i #\# #\\)
-      (depth-two-char-p text i #\# #\;)))
+      (depth-two-char-p text i #\# #\;)
+      (depth-two-char-p text i #\# #\.)
+      (depth-two-char-p text i #\# #\+)
+      (depth-two-char-p text i #\# #\-)))
 
 (defun depth-comment-start-p (text i)
   (or (char= (char text i) #\;)
