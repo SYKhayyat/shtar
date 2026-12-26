@@ -766,6 +766,25 @@ else
     printf '%s\n' "$out" | head -4
 fi
 
+## zypper: a package installed by name is listed as i+ --------------------
+newcase zypper-iplus
+shipped zypper
+cat > "$fakebin/zypper" <<'SH'
+#!/bin/sh
+printf 'S  | Name | Summary | Type\n---+------+---------+------\ni+ | jq | JSON processor | package\n'
+SH
+chmod 755 "$fakebin/zypper"
+printf '(zypper "jq")\n' > "$cfg/config.lisp"
+out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" check --no-record \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && printf '%s' "$out" | grep -qF '[ ok ] zypper'; then
+    ok "zypper: a package installed by name (i+) counts as installed"
+else
+    bad "zypper: a package installed by name (i+) counts as installed (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+
 hermetic_check || FAIL=$((FAIL + 1))
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
