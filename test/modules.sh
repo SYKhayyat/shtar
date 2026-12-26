@@ -117,15 +117,22 @@ else
 fi
 
 rec=$tmp/failrec.sexp
+gen_state() {
+    for gen in "$rec.1" "$rec.2" "$rec.3" "$rec.4" "$rec.5"; do
+        if [ -e "$gen" ]; then printf '%s\n' "$gen"; cat "$gen"; fi
+    done
+}
 printf '(include "history")\n(dir "~/f1")\n' > "$tmp/cfg/config.lisp"
 "$shtar" sync --dir "$tmp/cfg" --record "$rec" > /dev/null 2>&1
 printf '(include "history")\n(dir "~/f2")\n' > "$tmp/cfg/config.lisp"
 "$shtar" sync --dir "$tmp/cfg" --record "$rec" > /dev/null 2>&1
+before=$(gen_state)
 mkdir -p "$rec.tmp"
 printf '(include "history")\n(dir "~/f3")\n' > "$tmp/cfg/config.lisp"
 "$shtar" sync --dir "$tmp/cfg" --record "$rec" > "$tmp/failed-write.out" 2>&1
 rmdir "$rec.tmp"
-if [ ! -e "$rec.2" ] && [ -e "$rec.1" ]; then
+after=$(gen_state)
+if [ -n "$before" ] && [ "$before" = "$after" ]; then
     ok "a failed record write leaves history generations as they were"
 else
     bad "a failed record write leaves history generations as they were"
