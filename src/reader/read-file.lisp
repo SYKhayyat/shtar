@@ -15,6 +15,9 @@ only *record* what was asked for, so evaluating a file never touches the machine
 (defun check-include-cycle (here)
   (when (member here *include-stack* :test #'string=)
     (fail 'config-error "~a includes itself: ~{~a~^ -> ~}"
+          here (reverse (cons here *include-stack*))))
+  (when (>= (length *include-stack*) *max-include-depth*)
+    (fail 'config-error "~a includes files nested too deeply: ~{~a~^ -> ~}"
           here (reverse (cons here *include-stack*)))))
 
 (defun eval-file-text (text here)

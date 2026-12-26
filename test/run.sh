@@ -223,6 +223,18 @@ run check
 expect_code "a file that includes itself is an error, not a hang" 2
 expect_in   "and it says so" "includes itself"
 
+mkdir -p "$tmp/deepinclude"
+i=0
+while [ "$i" -lt 105 ]; do
+    next=$((i + 1))
+    printf '(include "a%s")\n' "$next" > "$tmp/deepinclude/a$i.lisp"
+    i=$next
+done
+printf '(include "a0")\n' > "$tmp/deepinclude/config.lisp"
+run check --dir "$cfg" --config "$tmp/deepinclude/config.lisp"
+expect_code "an acyclic include chain that nests too deeply is refused" 2
+expect_in   "and it says the includes are nested too deeply" "nested too deeply"
+
 section
 ### parallel across backends, serial within one ---------------------------
 
