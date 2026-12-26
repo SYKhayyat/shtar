@@ -2330,7 +2330,7 @@ section
 ### emit sh reverts same-backend orphans in sync's order --------------------
 cat > "$cfg/backends/logorder.lisp" <<'LISP'
 (defbackend logorder
-  :check  "test -f \"$HOME/logs/{1}\""
+  :check  "test -f \"$HOME/logs/\"{1}"
   :apply  "mkdir -p \"$HOME/logs\" && echo add {1} >> \"$HOME/order.log\" && : > \"$HOME/logs/\"{1}"
   :revert "echo rm {1} >> \"$HOME/order.log\" && rm -f \"$HOME/logs/\"{1}")
 LISP
@@ -2347,7 +2347,7 @@ expect_code "the emitted orphan reverts succeed" 0
 if [ "$(tr '\n' ' ' < "$home/order.log")" = "add a add b rm b rm a " ]; then
     ok "emit sh reverts same-backend orphans in sync's order"
 else
-    bad "emit sh reverts same-backend orphans in sync's order (got: $(tr '\n' ' ' < "$home/order.log"); script: $(tr '\n' '|' < "$home/logorder.sh"))"
+    bad "emit sh reverts same-backend orphans in sync's order (got: $(tr '\n' ' ' < "$home/order.log"))"
 fi
 
 section
