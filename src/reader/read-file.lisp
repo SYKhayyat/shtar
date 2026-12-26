@@ -39,5 +39,8 @@ only *record* what was asked for, so evaluating a file never touches the machine
         (*site* site)
         (*read-eval* t))
     (handler-case (read in nil eof)
+      (sb-sys:interactive-interrupt (condition) (error condition))
       (error (condition)
+        (fail 'config-error "cannot read a form here: ~a" (shtar.text:brief condition)))
+      (serious-condition (condition)
         (fail 'config-error "cannot read a form here: ~a" (shtar.text:brief condition))))))
