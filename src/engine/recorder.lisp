@@ -24,8 +24,17 @@ backends converge in threads, and a thread does not inherit a dynamic binding.")
         (next-entries (recorder-entries recorder) (list result)))
   (save-quietly recorder))
 
-(defun save-quietly (recorder)
-  (handler-case (save-entries (recorder-entries recorder))
+(defun remember-lock (result)
+  "Amend the entry the early remember wrote with RESULT's lock, in place."
+  (when *recorder*
+    (let ((recorder *recorder*))
+      (sb-thread:with-mutex ((recorder-mutex recorder))
+        (setf (recorder-entries recorder)
+              (next-entries (recorder-entries recorder) (list result)))
+        (save-quietly recorder :keep-history nil)))))
+
+(defun save-quietly (recorder &key (keep-history t))
+  (handler-case (save-entries (recorder-entries recorder) :keep-history keep-history)
     (error (condition)
       (format *error-output*
               "shtar: the record could not be written (~a). What this run installed will not be removed when its line is.~%"

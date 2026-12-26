@@ -523,6 +523,249 @@ else
     printf '%s\n' "$out" | head -4
 fi
 
+## apt: a declared architecture is compared, not stripped -----------------
+newcase apt-arch
+shipped apt
+native_arch=$(uname -m)
+case $native_arch in
+    (x86_64|amd64) native_arch=amd64 ;;
+    (aarch64|arm64) native_arch=arm64 ;;
+    (i?86) native_arch=i386 ;;
+    (armv7l|armv6l) native_arch=armhf ;;
+    (ppc64le) native_arch=ppc64el ;;
+    (riscv64) native_arch=riscv64 ;;
+    (s390x) native_arch=s390x ;;
+    (*) native_arch=unknown ;;
+esac
+foreign_arch=i386
+[ "$native_arch" = "$foreign_arch" ] && foreign_arch=arm64
+cat > "$fakebin/dpkg-query" <<'SH'
+#!/bin/sh
+case "$*" in
+    (*Provides*) printf 'installed zlib1g:amd64 \ninstalled curl \n' ;;
+    (*binary:Package*) printf 'installed zlib1g:amd64\ninstalled curl\n' ;;
+    (*) exit 1 ;;
+esac
+SH
+cat > "$fakebin/apt-get" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$HOME/apt-get.log"
+SH
+chmod 755 "$fakebin/dpkg-query" "$fakebin/apt-get"
+printf '(apt "zlib1g:%s")\n' "$foreign_arch" > "$cfg/config.lisp"
+out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" check --no-record \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 1 ] && printf '%s' "$out" | grep -qF '[ -- ] apt'; then
+    ok "apt: a foreign architecture is not satisfied by a native package"
+else
+    bad "apt: a foreign architecture is not satisfied by a native package (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+printf '(apt "curl:%s")\n' "$foreign_arch" > "$cfg/config.lisp"
+out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" check --no-record \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 1 ] && printf '%s' "$out" | grep -qF '[ -- ] apt'; then
+    ok "apt: a bare installed package is not another architecture"
+else
+    bad "apt: a bare installed package is not another architecture (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+printf '(apt "curl:%s")\n' "$native_arch" > "$cfg/config.lisp"
+out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" check --no-record \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && printf '%s' "$out" | grep -qF '[ ok ] apt'; then
+    ok "apt: a bare installed package satisfies the native architecture"
+else
+    bad "apt: a bare installed package satisfies the native architecture (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+printf '(apt "zlib1g:%s")\n' "$foreign_arch" > "$cfg/config.lisp"
+out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" sync --no-record \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && grep -qF "install -y -- zlib1g:$foreign_arch" "$home/apt-get.log" 2>/dev/null; then
+    ok "apt: sync installs the foreign architecture check called missing"
+else
+    bad "apt: sync installs the foreign architecture check called missing (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+rm -f "$home/apt-get.log"
+out=$(cd "$home" && PATH="$fakebin:$PATH" SHTAR_GUARD=off "$shtar" sync --prune --no-record \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && grep -qF 'remove -y -- zlib1g:amd64' "$home/apt-get.log" 2>/dev/null; then
+    ok "apt: prune still removes the native package a foreign declaration does not cover"
+else
+    bad "apt: prune still removes the native package a foreign declaration does not cover (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+
+## apt: a machine without dpkg skips the line and prunes it as silence -----
+newcase apt-absent
+shipped apt
+printf '(apt "ripgrep")\n' > "$cfg/config.lisp"
+mkdir -p "$home/empty"
+if [ -x "$root/shtar-core" ]; then
+    out=$(cd "$home" && PATH="$(bare_path "$home/empty")" "$shtar" sync --no-record \
+          --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+    code=$?
+    if [ "$code" = 0 ] && printf '%s' "$out" | grep -qF '[skip] apt'; then
+        ok "apt: a machine without dpkg skips the line, not fails it"
+    else
+        bad "apt: a machine without dpkg skips the line, not fails it (exit $code)"
+        printf '%s\n' "$out" | head -4
+    fi
+    : > "$cfg/config.lisp"
+    out=$(cd "$home" && PATH="$(bare_path "$home/empty")" SHTAR_GUARD=off "$shtar" sync --prune --no-record \
+          --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+    code=$?
+    if [ "$code" = 0 ] && ! printf '%s' "$out" | grep -qF '[FAIL] apt'; then
+        ok "apt: --prune treats a machine without dpkg as silence"
+    else
+        bad "apt: --prune treats a machine without dpkg as silence (exit $code)"
+        printf '%s\n' "$out" | head -4
+    fi
+else
+    ok "apt: a machine without dpkg skips the line (skipped: no saved image)"
+    ok "apt: --prune treats it as silence (skipped: no saved image)"
+fi
+
+## cargo: a crate whose binary has another name converges ------------------
+newcase cargo-cratename
+shipped cargo
+cat > "$fakebin/cargo" <<'SH'
+#!/bin/sh
+case "${1:-}" in
+    (--version) echo 'cargo 1.0' ;;
+    (install)
+        if [ "${2:-}" = '--list' ]; then
+            if [ -f "$HOME/.cargo/installed-ripgrep" ]; then
+                printf 'ripgrep v14.1.0:\n    rg\n'
+            fi
+        else
+            printf 'install %s\n' "$*" >> "$HOME/cargo.log"
+            mkdir -p "$HOME/.cargo/bin"
+            : > "$HOME/.cargo/installed-ripgrep"
+            : > "$HOME/.cargo/bin/rg"
+        fi ;;
+    (*) exit 1 ;;
+esac
+SH
+chmod 755 "$fakebin/cargo"
+printf '(cargo "ripgrep")\n' > "$cfg/config.lisp"
+out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" sync --no-record \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ]; then
+    out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" sync --no-record \
+          --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+    code=$?
+fi
+n=$(wc -l < "$home/cargo.log" 2>/dev/null || echo 0)
+if [ "$code" = 0 ] && printf '%s' "$out" | grep -qF '[ ok ] cargo' && [ "$n" -eq 1 ]; then
+    ok "cargo: a crate whose binary has another name converges after one install"
+else
+    bad "cargo: a crate whose binary has another name converges after one install (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+
+## gsettings: a machine without gsettings skips the line -------------------
+newcase gsettings-absent
+shipped gsettings
+cat > "$cfg/config.lisp" <<'LISP'
+(gsettings "org.gnome.desktop.interface" "color-scheme" "'prefer-dark'")
+LISP
+mkdir -p "$home/empty"
+if [ -x "$root/shtar-core" ]; then
+    out=$(cd "$home" && PATH="$(bare_path "$home/empty")" "$shtar" sync --no-record \
+          --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+    code=$?
+    if [ "$code" = 0 ] && printf '%s' "$out" | grep -qF '[skip] gsettings' \
+       && printf '%s' "$out" | grep -qF 'this machine has no gsettings'; then
+        ok "gsettings: a machine without gsettings skips the line, not fails it"
+    else
+        bad "gsettings: a machine without gsettings skips the line, not fails it (exit $code)"
+        printf '%s\n' "$out" | head -4
+    fi
+else
+    ok "gsettings: a machine without gsettings skips the line (skipped: no saved image)"
+fi
+
+## npm: a Windows path listing still matches the declared package -----------
+newcase npm-windows
+shipped npm
+cat > "$fakebin/npm" <<'SH'
+#!/bin/sh
+case "${1:-}" in
+    (ls)
+        case "$*" in
+            (*--parseable*) printf '%s\n' 'C:\Users\u\AppData\Roaming\npm\node_modules' 'C:\Users\u\AppData\Roaming\npm\node_modules\typescript' 'C:\Users\u\AppData\Roaming\npm\node_modules\@scope\pkg' ;;
+            (*typescript*) exit 0 ;;
+            (*@scope/pkg*) exit 0 ;;
+            (*) exit 1 ;;
+        esac ;;
+    (*) exit 1 ;;
+esac
+SH
+chmod 755 "$fakebin/npm"
+printf '(npm "typescript")\n' > "$cfg/config.lisp"
+out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" check --no-record \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && printf '%s' "$out" | grep -qF '[ ok ] npm'; then
+    ok "npm: a Windows path listing still matches the declared package"
+else
+    bad "npm: a Windows path listing still matches the declared package (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" adopt npm \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && printf '%s' "$out" | grep -qF '(npm "typescript")' \
+   && printf '%s' "$out" | grep -qF '(npm "@scope/pkg")' \
+   && ! printf '%s' "$out" | grep -qF 'node_modules'; then
+    ok "npm: adopt strips the Windows node_modules prefix"
+else
+    bad "npm: adopt strips the Windows node_modules prefix (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+
+## zypper: the summary column is not the package name ----------------------
+newcase zypper-name
+shipped zypper
+cat > "$fakebin/zypper" <<'SH'
+#!/bin/sh
+case "$*" in
+    (*--name*) printf 'S | Name | Summary | Type\n--+------+---------+------\n' ;;
+    (*install*) printf '%s\n' "$*" >> "$HOME/zypper.log" ;;
+    (*search*) printf 'S | Name | Summary | Type\n--+------+---------+------\n i | cmake | Cross-platform make | package\n' ;;
+    (*) exit 0 ;;
+esac
+SH
+chmod 755 "$fakebin/zypper"
+printf '(zypper "make")\n' > "$cfg/config.lisp"
+out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" check --no-record \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 1 ] && printf '%s' "$out" | grep -qF '[ -- ] zypper'; then
+    ok "zypper: an unrelated summary naming the word is not the package"
+else
+    bad "zypper: an unrelated summary naming the word is not the package (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" sync --no-record \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && grep -qF 'install -y -- make' "$home/zypper.log" 2>/dev/null; then
+    ok "zypper: sync installs the package the exact name names"
+else
+    bad "zypper: sync installs the package the exact name names (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+
 hermetic_check || FAIL=$((FAIL + 1))
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

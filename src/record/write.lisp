@@ -1,10 +1,10 @@
 (in-package :shtar.record)
 
-(defun write-sections (sections)
+(defun write-sections (sections &key (keep-history t))
   "Stage the new record and the old copy, commit the record, then rotate."
   (let* ((path (pathname *record-path*))
          (temporary (temporary-path *record-path*))
-         (staged (staged-generation path)))
+         (staged (and keep-history (staged-generation path))))
     (ensure-directories-exist path)
     (unwind-protect (commit-record path temporary staged sections)
       (remove-staging temporary staged))))

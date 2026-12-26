@@ -14,10 +14,18 @@ answer at all' are different facts.")
 
 (defun group-batch (backend pairs)
   "The group's one-call answer, or NIL when this backend offers none."
-  (let ((args (batch-args pairs)))
+  (let ((args (batch-args (batch-pairs backend pairs))))
     (when args
       (multiple-value-bind (names ok) (fetch-batch backend args)
         (when ok (cons t names))))))
+
+(defun batch-pairs (backend pairs)
+  "The pairs :when says apply; a signalling :when is that statement's failure."
+  (remove-if-not (lambda (pair) (batch-applies-p backend (cdr pair))) pairs))
+
+(defun batch-applies-p (backend statement)
+  (handler-case (applies-p backend statement)
+    (shtar-error () t)))
 
 (defun fetch-batch (backend args)
   "Values: the names answered satisfied, and whether the command could answer."

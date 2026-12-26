@@ -185,17 +185,23 @@ flatpak)
     esac ;;
 
 cargo)
-    # cargo install --locked NAME | cargo uninstall NAME -- a binary in ~/.cargo/bin
+    # cargo install --locked NAME | cargo install --list | cargo uninstall NAME -- a binary in ~/.cargo/bin
     verb=$1
     shift
     case $verb in
         --version) echo 'cargo 1.0' ;;
-        install) for name in $(names "$@"); do
+        install)
+            if [ "${1:-}" = '--list' ]; then
+                for name in $(all); do printf '%s v1.0:\n    %s\n' "$name" "$name"; done
+                exit 0
+            fi
+            for name in $(names "$@"); do
                      mkdir -p "$HOME/.cargo/bin"
+                     put "$name"
                      printf '#!/bin/sh\nexit 0\n' > "$HOME/.cargo/bin/$(key "$name")"
                      chmod +x "$HOME/.cargo/bin/$(key "$name")"
                  done ;;
-        uninstall) for name in $(names "$@"); do rm -f "$HOME/.cargo/bin/$(key "$name")"; done ;;
+        uninstall) for name in $(names "$@"); do rm -f "$HOME/.cargo/bin/$(key "$name")"; drop "$name"; done ;;
         *) exit 1 ;;
     esac ;;
 
@@ -205,6 +211,7 @@ gsettings)
     shift
     if [ "${1:-}" = "--" ]; then shift; fi
     case $verb in
+        --version) echo 'gsettings 1.0' ;;
         get) [ -f "$db/$(key "$1 $2")" ] && cat "$db/$(key "$1 $2")" || exit 1 ;;
         set) printf '%s\n' "$3" > "$db/$(key "$1 $2")" ;;
         reset) drop "$1 $2" ;;

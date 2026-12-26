@@ -28,9 +28,9 @@
       (fail 'run-error "sync stopped before changing anything: ~a" reason))))
 
 (defun finish-sync (statements entries table prune recording)
-  (let ((results (run-phases statements (lambda (group) (sync-group group table)))))
-    (when recording
-      (setf results (append results (remove-orphans statements entries table))))
+  (let ((results (when recording (remove-orphans statements entries table))))
+    (setf results (append results
+                          (run-phases statements (lambda (group) (sync-group group table)))))
     (when prune
       (setf results (append results (prune statements))))
     (run-hooks :sync-finished results)

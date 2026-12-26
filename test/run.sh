@@ -2438,4 +2438,97 @@ else
     bad "emit sh keeps :after order through a refused backend (got: $(cat "$home/order2.log" 2>/dev/null | tr -d '\n'))"
 fi
 
+section
+### symlink refuses a real directory as its destination ---------------------
+mkdir -p "$home/dir" "$home/src"
+printf '(symlink "%s/src" "%s/dir")\n' "$home" "$home" > "$cfg/config.lisp"
+run sync
+expect_code "symlink onto a real directory fails" 1
+expect_in   "and says the apply failed" "[FAIL] symlink"
+expect_no_file "and creates no link inside the directory" "$home/dir/src"
+
+section
+### a declined statement never runs the group's batch command --------------
+cat > "$cfg/backends/condmany.lisp" <<'LISP'
+(defbackend condmany
+  :when (lambda (statement) (declare (ignore statement)) nil)
+  :check "false"
+  :check-many "printf x >> \"$HOME/ran\"; printf 'one\\n'")
+LISP
+printf '(condmany "one")\n(condmany "two")\n' > "$cfg/config.lisp"
+run check
+expect_code "check with only declined statements exits 0" 0
+expect_no_file "no batch command ran for the declined group" "$home/ran"
+expect_in "and the statements are skipped" "2 statements: 2 skipped"
+
+section
+### check probes each absent statement once ---------------------------------
+cat > "$cfg/backends/b.lisp" <<'LISP'
+(defbackend b
+  :check "printf 'x\\n' >> \"$HOME/probes.log\"; exit 1"
+  :apply "true"
+  :revert "true")
+LISP
+printf '(absent (b "x"))\n' > "$cfg/config.lisp"
+run check
+expect_lines "the check command ran once, not once per guard pass" "$home/probes.log" 1
+
+section
+### one locked install writes one record change and one generation ----------
+cp -r "$root/lib" "$cfg/"
+cat > "$cfg/backends/ver.lisp" <<'LISP'
+(defbackend ver
+  :check  "test -f \"$HOME/ver/\"{1}"
+  :apply  "mkdir -p \"$HOME/ver\" && v=${SHTAR_LOCK:-1.0}; echo $v > \"$HOME/ver/\"{1}"
+  :revert "rm -f \"$HOME/ver/\"{1}"
+  :lock   "cat \"$HOME/ver/\"{1}")
+LISP
+printf '(include "history")\n(mark "a")\n' > "$cfg/config.lisp"
+run sync
+expect_code "the first change syncs" 0
+printf '(include "history")\n(mark "a")\n(ver "tool")\n' > "$cfg/config.lisp"
+run sync
+expect_code "the locked install syncs" 0
+expect_file "the locked thing is installed" "$home/ver/tool"
+state=$home/.local/state/shtar
+expect_file_in "generation 1 holds the earlier change" "$state/record.sexp.1" '"mark"'
+if grep -qF '"ver"' "$state/record.sexp.1" 2>/dev/null; then
+    bad "generation 1 does not hold the new entry"
+else
+    ok "generation 1 does not hold the new entry"
+fi
+expect_no_file "no phantom second generation exists" "$state/record.sexp.2"
+run rollback 1
+expect_code "rollback 1 succeeds" 0
+expect_no_file "rollback 1 removes the locked thing" "$home/ver/tool"
+expect_file "and keeps the earlier change" "$home/marks/a"
+
+section
+### an orphan removal runs before the declared statements -------------------
+printf x > "$home/a"
+printf x > "$home/b"
+printf '(file "%s/a" "%s/out")\n' "$home" "$home" > "$cfg/config.lisp"
+run sync
+expect_file "the file is copied" "$home/out"
+printf '(file "%s/b" "%s/out")\n' "$home" "$home" > "$cfg/config.lisp"
+run sync
+expect_code "renaming the source syncs" 0
+expect_file "the destination the file declares still exists" "$home/out"
+run check
+expect_code "and check agrees" 0
+
+section
+### a failed check skip names the action that was not attempted -------------
+cat > "$cfg/backends/ghost.lisp" <<'LISP'
+(defbackend ghost
+  :check  "nosuch-ghost-check {1}"
+  :apply  "nosuch-ghost-apply {1}"
+  :revert "nosuch-ghost-remove {1}")
+LISP
+printf '(ghost "x")\n' > "$cfg/config.lisp"
+run sync --no-record
+expect_code "the ghost statement is skipped" 0
+expect_in "and names the action that was not attempted" "nosuch-ghost-apply 'x' was not attempted"
+expect_not_in "not the check that did run" "nosuch-ghost-check 'x' was not attempted"
+
 summary
