@@ -14,13 +14,15 @@ copy=$tmp/repo
 mkdir -p "$copy"
 ( cd "$root" && tar cf - --exclude=.git --exclude=shtar-core . ) | tar xf - -C "$copy"
 
-printf '#!/bin/sh\nexit 0\n' > "$copy/shtar"
+printf '#!/bin/sh\n%s\n' "${SHTAR_STUB_BODY:-exit 0}" > "$copy/shtar"
 chmod 755 "$copy/shtar"
 
 ( cd "$copy" && sh test/run.sh ) > "$tmp/out" 2>&1
 code=$?
-fails=$(grep -a -c '^FAIL' "$tmp/out" 2>/dev/null || echo 0)
-passes=$(grep -a -c '^ok' "$tmp/out" 2>/dev/null || echo 0)
+fails=$(grep -a -c '^FAIL' "$tmp/out" 2>/dev/null || true)
+passes=$(grep -a -c '^ok' "$tmp/out" 2>/dev/null || true)
+fails=${fails:-0}
+passes=${passes:-0}
 
 if [ "$code" -eq 0 ]; then
     echo "FAIL the e2e suite passed with a shtar that does nothing"
