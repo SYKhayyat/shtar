@@ -15,7 +15,7 @@ quote, a string, or a variable that holds one."
 
 (defun unbound-hint (condition)
   (let ((name (name-text (cell-error-name condition))))
-    (format nil "a verb is a function, so its arguments are evaluated: quote it as '~(~a~), write \"~(~a~)\", or pass a variable holding it."
+    (format nil "a verb is a function, so its arguments are evaluated: quote it as '~(~a~)', write \"~(~a~)\", or pass a variable holding it."
             name name)))
 
 (defun undefined-backend-hint (condition)
