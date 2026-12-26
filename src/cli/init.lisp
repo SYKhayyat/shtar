@@ -34,11 +34,14 @@
 ;; Next: shtar check --dir <this directory>, then shtar sync.
 ")
 
+(defun starter-file (directory)
+  "DIRECTORY read literally, with the starter config's name."
+  (merge-pathnames "config.lisp"
+                   (as-directory (shtar.text:literal-namestring directory))))
 (defun run-init (options)
   "Write a config that already works, and say what to run next."
   (let* ((directory (or (first (getf options :positional)) (shtar-directory options)))
-         (file (merge-pathnames "config.lisp"
-                                (as-directory (shtar.text:literal-namestring directory)))))
+         (file (starter-file directory)))
     (when (probe-file file)
       (fail 'config-error "~a already exists; shtar init will not overwrite it" file))
     (ensure-directories-exist file)

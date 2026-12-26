@@ -34,15 +34,16 @@ is only ever asked `check' and `revert' instead of `check' and `apply'."
               (reverse shtar.reader:*include-path*))
         (merge-pathnames full (site-directory)))))
 
+(defun include-text (path)
+  "PATH as the text an include names, `~' expanded."
+  (shtar.text:home-expand (if (stringp path) path (princ-to-string path))))
+(defun literal-include (text)
+  "TEXT read literally: * ? and [ in an include name are not wildcards."
+  (if (string= text "") text (shtar.text:literal-namestring text)))
 (defun include-pathname (path)
-  "PATH as written, `~' expanded and `.lisp' added when it names no type.
-The name is read literally: * ? and [ in it are not wildcards."
-  (let* ((expanded (shtar.text:home-expand
-                    (if (stringp path) path (princ-to-string path))))
-         (literal (if (string= expanded "")
-                      expanded
-                      (shtar.text:literal-namestring expanded)))
-         (relative (pathname literal)))
+  "PATH as written, `~' expanded and `.lisp' added when it names no type."
+  (let* ((expanded (include-text path))
+         (relative (pathname (literal-include expanded))))
     (if (pathname-type relative)
         relative
         (make-pathname :defaults relative :type "lisp"))))
