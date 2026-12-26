@@ -853,6 +853,21 @@ expect_code "init accepts a directory with a space" 0
 expect_in   "and quotes the directory in the check command" "shtar check --dir '$tmp/fresh space'"
 expect_in   "and quotes the directory in the sync command" "shtar sync --dir '$tmp/fresh space'"
 
+run init "$tmp/starter-dash"
+expect_code "init writes a config for the dash-path template" 0
+sed 's|(hello "~/.local/share/shtar/demo/hello.txt")|(hello "-x")|' "$tmp/starter-dash/config.lisp" > "$tmp/starter-dash/config.new"
+mv "$tmp/starter-dash/config.new" "$tmp/starter-dash/config.lisp"
+mkdir -p "$tmp/dash-run"
+out=$(cd "$tmp/dash-run" && HOME="$home" "$SHTAR" sync --dir "$tmp/starter-dash" --no-record 2>&1); code=$?
+expect_code "the starter backend creates a path that starts with a dash" 0
+expect_file "and the dash-named file exists" "$tmp/dash-run/-x"
+sed 's|(hello "-x")|(absent (hello "-y"))|' "$tmp/starter-dash/config.lisp" > "$tmp/starter-dash/config.new"
+mv "$tmp/starter-dash/config.new" "$tmp/starter-dash/config.lisp"
+: > "$tmp/dash-run/-y"
+out=$(cd "$tmp/dash-run" && HOME="$home" "$SHTAR" sync --dir "$tmp/starter-dash" --no-record 2>&1); code=$?
+expect_code "the starter backend removes a path that starts with a dash" 0
+expect_no_file "and the dash-named file is gone" "$tmp/dash-run/-y"
+
 run completion bash
 expect_in "completion writes a bash function" "complete -F _shtar shtar"
 run completion zsh
