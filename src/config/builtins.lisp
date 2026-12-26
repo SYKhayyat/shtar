@@ -35,10 +35,14 @@ is only ever asked `check' and `revert' instead of `check' and `apply'."
         (merge-pathnames full (site-directory)))))
 
 (defun include-pathname (path)
-  "PATH as written, `~' expanded and `.lisp' added when it names no type."
+  "PATH as written, `~' expanded and `.lisp' added when it names no type.
+The name is read literally: * ? and [ in it are not wildcards."
   (let* ((expanded (shtar.text:home-expand
                     (if (stringp path) path (princ-to-string path))))
-         (relative (pathname expanded)))
+         (literal (if (string= expanded "")
+                      expanded
+                      (shtar.text:literal-namestring expanded)))
+         (relative (pathname literal)))
     (if (pathname-type relative)
         relative
         (make-pathname :defaults relative :type "lisp"))))

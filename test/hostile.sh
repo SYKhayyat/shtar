@@ -341,6 +341,49 @@ else
     bad "and the escapes are the JSON ones"; cat -v "$tmp/out.json"
 fi
 
+# ---- user-written paths are literal, wildcards included --------------------
+use_home literal
+wildcfg=$tmp/wild*cfg
+mkdir -p "$wildcfg"
+printf '(dir "~/wild-config-dir")\n' > "$wildcfg/config.lisp"
+invariant "a --dir holding a wildcard is read literally" 1 "$shtar" check --dir "$wildcfg"
+expect_in "$tmp/out" "wild-config-dir" "and the config in that directory is read"
+
+wildinit=$tmp/init*cfg
+invariant "init into a directory holding a wildcard" 0 "$shtar" init "$wildinit"
+if [ -f "$wildinit/config.lisp" ]; then ok "and the config lands at the literal path"; else bad "and the config lands at the literal path"; fi
+
+wildinc=$tmp/inc*lude
+mkdir -p "$wildinc"
+printf '(dir "~/from-wild-include")\n' > "$wildinc/part*one.lisp"
+printf '(include "part*one")\n' > "$wildinc/config.lisp"
+invariant "an include name holding a wildcard is read literally" 1 "$shtar" check --dir "$wildinc"
+expect_in "$tmp/out" "from-wild-include" "and the included statement is read"
+
+wildlib=$tmp/l*ib
+libcfg=$tmp/libcfg
+mkdir -p "$wildlib" "$libcfg"
+printf '(dir "~/from-wild-lib")\n' > "$wildlib/ext*mod.lisp"
+printf '(include "ext*mod")\n' > "$libcfg/config.lisp"
+invariant "a --lib-dir holding a wildcard is searched literally" 1 \
+    "$shtar" check --dir "$libcfg" --lib-dir "$wildlib"
+expect_in "$tmp/out" "from-wild-lib" "and the module in that directory is found"
+
+wildb=$tmp/back*ends
+mkdir -p "$wildb"
+cp "$root/backends/dir.lisp" "$wildb/"
+printf '(dir "~/from-wild-backend")\n' > "$tmp/wildb-config.lisp"
+invariant "a --backend-dir holding a wildcard is loaded literally" 1 \
+    "$shtar" check --config "$tmp/wildb-config.lisp" --backend-dir "$wildb"
+expect_in "$tmp/out" "from-wild-backend" "and the backend in that directory is loaded"
+
+use_home wildrecord
+wildrec=$tmp/record*one.sexp
+printf '(dir "~/wild-record-dir")\n' > "$tmp/wildrec-config.lisp"
+invariant "a --record path holding a wildcard is written literally" 0 \
+    "$shtar" sync --config "$tmp/wildrec-config.lisp" --record "$wildrec"
+if [ -f "$wildrec" ]; then ok "and the record is at the literal name"; else bad "and the record is at the literal name"; fi
+
 hermetic_check || FAIL=$((FAIL + 1))
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
