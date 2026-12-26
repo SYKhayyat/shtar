@@ -116,6 +116,22 @@ else
     bad "history prints what each kept record added"; sed -n '1,5p' "$tmp/history.out"
 fi
 
+rec=$tmp/failrec.sexp
+printf '(include "history")\n(dir "~/f1")\n' > "$tmp/cfg/config.lisp"
+"$shtar" sync --dir "$tmp/cfg" --record "$rec" > /dev/null 2>&1
+printf '(include "history")\n(dir "~/f2")\n' > "$tmp/cfg/config.lisp"
+"$shtar" sync --dir "$tmp/cfg" --record "$rec" > /dev/null 2>&1
+mkdir -p "$rec.tmp"
+printf '(include "history")\n(dir "~/f3")\n' > "$tmp/cfg/config.lisp"
+"$shtar" sync --dir "$tmp/cfg" --record "$rec" > "$tmp/failed-write.out" 2>&1
+rmdir "$rec.tmp"
+if [ ! -e "$rec.2" ] && [ -e "$rec.1" ]; then
+    ok "a failed record write leaves history generations as they were"
+else
+    bad "a failed record write leaves history generations as they were"
+    sed -n '1,5p' "$tmp/failed-write.out"
+fi
+
 hermetic_check || FAIL=$((FAIL + 1))
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

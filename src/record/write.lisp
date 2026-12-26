@@ -1,23 +1,37 @@
 (in-package :shtar.record)
 
 (defun write-sections (sections)
-  "Write the whole record beside itself, then rename over it: a crash leaves the
-old record or the new one, never half of either."
-  (let ((path (pathname *record-path*))
-        (temporary (temporary-path *record-path*)))
+  "Stage the new record and the old copy, commit the record, then rotate."
+  (let* ((path (pathname *record-path*))
+         (temporary (temporary-path *record-path*))
+         (staged (staged-generation path)))
     (ensure-directories-exist path)
-    (when (probe-file path) (keep-generation path))
-    (write-forms temporary sections)
-    (rename-file temporary path)))
+    (unwind-protect (commit-record path temporary staged sections)
+      (remove-staging temporary staged))))
+
+(defun staged-generation (path)
+  "The staged copy path for the old record, or NIL when no history is kept."
+  (when (and (probe-file path) (plusp *generations*))
+    (format nil "~a.staging" (generation-path 1))))
+
+(defun commit-record (path temporary staged sections)
+  (write-forms temporary sections)
+  (when staged (copy-file path staged))
+  (rename-file temporary path)
+  (when staged (keep-generation staged)))
+
+(defun remove-staging (temporary staged)
+  (dolist (path (list temporary staged))
+    (when path (ignore-errors (delete-file path)))))
 
 (defun temporary-path (path)
   (make-pathname :defaults path
                  :type (format nil "~a.tmp" (or (pathname-type path) ""))))
 
-(defun keep-generation (path)
+(defun keep-generation (staged)
   "The record now becomes generation 1; older ones shift down."
   (rotate-generations)
-  (when (plusp *generations*) (copy-file path (generation-path 1))))
+  (rename-file staged (generation-path 1)))
 
 (defun rotate-generations ()
   (loop for number from *generations* above 1
