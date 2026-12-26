@@ -9,10 +9,11 @@ you write over it. GENERATION 1 is the record before the last change, and so on.
                                   (read-sections (generation-path generation)))
                      :entries))))
 
-(defun save-entries (entries)
+(defun save-entries (entries &key (keep-history t))
   "Replace this config's entries; every other config's are kept as they were."
   (when (and (recording-p) (not (equal entries (record-entries))))
-    (write-sections (with-section (read-sections) *record-key* entries))))
+    (write-sections (with-section (read-sections) *record-key* entries)
+                    :keep-history keep-history)))
 
 (defun section-for (key sections)
   (find key sections :key (lambda (section) (getf section :config)) :test #'equal))

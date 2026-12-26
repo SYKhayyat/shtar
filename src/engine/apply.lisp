@@ -18,7 +18,7 @@
 (defun sync-probe-failed (backend statement detail)
   "A check that could not run is not a statement that is absent."
   (let* ((absent (absent-manager-p backend (enact-action statement) statement))
-         (command (command-for backend :check (stmt-args statement))))
+         (command (command-for backend (enact-action statement) (stmt-args statement))))
     (if absent
         (make-result statement :skipped
                      (format nil "this machine has no ~a, so ~a was not attempted"
@@ -38,7 +38,7 @@
                (not (stmt-inverted statement)))
       (setf (result-lock result)
             (and (lock-capable-p backend) (lock-of statement)))
-      (remember result))
+      (remember-lock result))
     result))
 (defun attempt-with-retry (statement backend)
   "Apply, and apply again while :retry allows it and the failure looks retryable
