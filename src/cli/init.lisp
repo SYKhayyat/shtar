@@ -64,6 +64,8 @@
     (write-string *starter-config* out)))
 
 (defun print-next-steps (directory)
-  (let ((quoted (shtar.text:sh-quote (namestring (as-directory directory)))))
+  (let* ((literal (as-directory (shtar.text:literal-namestring directory)))
+         (quoted (shtar.text:sh-quote (sb-ext:native-namestring literal))))
     (format t "wrote ~a~%next:~%  shtar check --dir ~a~%  shtar sync --dir ~a~%"
-            (merge-pathnames "config.lisp" (as-directory directory)) quoted quoted)))
+            (sb-ext:native-namestring (merge-pathnames "config.lisp" literal))
+            quoted quoted)))
