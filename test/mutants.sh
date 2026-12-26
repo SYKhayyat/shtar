@@ -23,6 +23,7 @@ trap 'rm -rf "$tmp"' EXIT
 copy=$tmp/repo
 killed=0
 survived=0
+broken=0
 
 # The mutants are data: test/mutants.tsv, one row each --
 #   fence | file | from | to | the line that must appear when the fence breaks
@@ -54,6 +55,7 @@ run_mutant() {                     # run_mutant FENCE FILE FROM TO RED
     red=$5
     if ! mutate "$copy/$file" "$from" "$to"; then
         printf 'BROKEN   %-16s %s: the mutant no longer applies\n' "$fence" "$file"
+        broken=$((broken + 1))
         return
     fi
     out=$tmp/mutant.log
@@ -63,6 +65,7 @@ run_mutant() {                     # run_mutant FENCE FILE FROM TO RED
             # mutated tree once, so a mutant pays one compile, not one per call.
             if ! ( cd "$copy" && make -s image ) > "$tmp/build.log" 2>&1; then
                 printf 'BROKEN   %-16s %s: the mutant does not compile\n' "$fence" "$file"
+                broken=$((broken + 1))
                 cp "$tmp/pristine/$file" "$copy/$file"
                 return
             fi
@@ -72,6 +75,7 @@ run_mutant() {                     # run_mutant FENCE FILE FROM TO RED
     esac
     if grep -qF -- "building a saved image of this tree: FAILED" "$out"; then
         printf 'BROKEN   %-16s %s: the mutant does not compile\n' "$fence" "$file"
+        broken=$((broken + 1))
         cp "$tmp/pristine/$file" "$copy/$file"
         return
     fi
@@ -102,5 +106,5 @@ while IFS='|' read -r fence file from to red; do
     esac
 done < "$mutants"
 
-printf '\n%d killed, %d survived\n' "$killed" "$survived"
-[ "$survived" -eq 0 ]
+printf '\n%d killed, %d survived, %d broken\n' "$killed" "$survived" "$broken"
+[ "$survived" -eq 0 ] && [ "$broken" -eq 0 ]

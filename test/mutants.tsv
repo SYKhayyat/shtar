@@ -5,7 +5,7 @@ kinds-idempotent|src/run/probe.lisp|((eq done (not (stmt-inverted statement))) (
 kinds-script|src/render/guarded.lisp|(command-for backend action args))))|(command-for backend :check args))))|: the script leaves the machine where shtar left it
 kinds-failure|src/run/enact.lisp|(if done|(if (or done t)|: a failing apply exits 1
 kinds-removal|src/engine/recorder.lisp|((eq state :changed) :changed)|((eq state :changed) :keep)|: and removes what it installed
-prune|src/engine/prune.lisp|unless (member item declared :test #'string=)|unless nil|: and keeps what the file names
+prune|src/engine/prune.lisp|(some (lambda (wanted) (same-name-p wanted item)) declared)|nil|: and keeps what the file names
 drift|src/engine/locks.lisp|(when (and was now (string/= was now))|(when nil|: and the run calls it drift
 chunking|backends/apt.lisp|xargs -n 200 dpkg-query|xargs -n 20 dpkg-query|apt: the template's chunk size is the one this fence documents
 chunking|backends/apt.lisp|printf '%s ' {} |printf '%s ' {1}|apt: every item reached a call, and no other item did
@@ -38,7 +38,7 @@ policies|src/cli/doctor.lisp|(validate-configuration)|nil|:after: doctor also re
 record|src/cli/forget.lisp|(error (condition) (row "dead record" (bad-line condition) :bad))|(error () (dead-row-count 0))|doctor reports an unreadable record
 record|src/cli/paths.lisp|(if (probe-file parent)|(if nil|symlinked parent: and says which section it dropped
 record|src/record/lifecycle.lisp|(not (probe-file path))|nil|doctor reports the section whose config is gone
-prune|src/engine/prune.lisp|(loop for name in (backend-names)|(loop for name in (mapcar #'car (groups-of (indexed statements)))|an empty file prunes what the backend lists
+prune|src/engine/prune.lisp|(handler-case (apply #'append (reverse (layers (backend-names))))|(handler-case nil|an empty file prunes what the backend lists
 prune|src/engine/prune.lisp|(if (backend-parallel backend)|(if nil|an undeclared item is named in a skip line
 kinds-script|src/render/builtins.lisp|(write-env out)|nil|pipe: the script runs clean under a caller's set -e
 verbs|src/cli/user-commands.lisp|(unless (or (string= file "-") (probe-file file))|(unless nil|an unknown word with no config is refused
@@ -55,5 +55,5 @@ hostile|src/run/items.lisp|((list-manager-absent-p backend command) nil)|(t nil)
 usage|src/report/summary.lisp|("forgotten" . :forgotten) ("skipped" . :skipped)|("forgotten" . :forgotten) ("skipped2" . :skipped)|FAIL the summary counts skipped statements
 hostile|src/reader/depth.lisp|(defparameter *max-depth* 500|(defparameter *max-depth* 20000|FAIL twenty thousand nested parentheses
 hostile|src/text/json.lisp|((< (char-code char) 32) (format out "\\u~4,'0x" (char-code char)))|(nil (format out "\\u~4,'0x" (char-code char)))|FAIL json-string escapes control characters
-modules|lib/edit.lisp|(let ((wanted (mapcar #'arg-string args)))|(let ((wanted args))|FAIL edit drop removes the thing in the same run when written with a tilde
+modules|lib/edit.lisp|(wanted (mapcar #'arg-string args))|(wanted args)|FAIL edit drop removes the thing in the same run when written with a tilde
 hostile|src/engine/policy.lisp|(backend-name backend) what condition))))|nil what condition))))|FAIL and the message names the backend and :when
