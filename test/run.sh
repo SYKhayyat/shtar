@@ -1870,6 +1870,33 @@ expect_file    "an interrupted sync kept a record" "$record"
 expect_file_in "and it holds what was already made true" "$record" 'kept'
 
 section
+### an interrupt after an apply but before remember still keeps ownership --
+
+cat > "$cfg/backends/slowlock.lisp" <<'LISP'
+(defbackend slowlock
+  :check "false"
+  :apply ": > \"$HOME/slowlock-done\""
+  :lock  ": > \"$HOME/slowlock-lock\"; while [ ! -e \"$HOME/slowlock-open\" ]; do sleep 0.05; done")
+LISP
+printf '(slowlock "x")\n' > "$cfg/config.lisp"
+( "$SHTAR" sync >"$home/slowlock.out" 2>&1 ) &
+pid=$!
+if wait_for "$home/slowlock-lock"; then ok "the sync reached the statement's lock command"; else bad "the sync never reached the statement's lock command"; fi
+kill -INT "$pid" 2>/dev/null
+wait "$pid"
+code=$?
+if [ "$code" = 130 ]; then ok "an interrupt during the lock command exits 130"; else bad "an interrupt during the lock command exits 130 (exit $code)"; fi
+record=$home/.local/state/shtar/record.sexp
+expect_file "an interrupt during the lock command keeps a record" "$record"
+expect_file_in "and the applied thing is recorded as owned" "$record" '"slowlock"'
+if grep -F '"slowlock"' "$record" | grep -qF OWNED; then
+    ok "and its ownership survives the interrupt"
+else
+    bad "and its ownership survives the interrupt"
+fi
+: > "$home/slowlock-open"
+
+section
 ### Ctrl-C is one line and exit 130 -----------------------------------------
 
 cat > "$cfg/backends/gate.lisp" <<'LISP'

@@ -37,7 +37,8 @@
                (eq (result-state result) :changed)
                (not (stmt-inverted statement)))
       (setf (result-lock result)
-            (and (lock-capable-p backend) (lock-of statement))))
+            (and (lock-capable-p backend) (lock-of statement)))
+      (remember result))
     result))
 (defun attempt-with-retry (statement backend)
   "Apply, and apply again while :retry allows it and the failure looks retryable
@@ -54,8 +55,10 @@
 (defun attempt-result (statement detail attempt state)
   (cond
     ((eq state :changed)
-     (run-hooks :statement-changed statement detail)
-     (make-result statement :changed (retry-detail detail attempt)))
+     (let ((result (make-result statement :changed (retry-detail detail attempt))))
+       (remember result)
+       (run-hooks :statement-changed statement detail)
+       result))
     ((eq state :skipped) (make-result statement :skipped detail))
     (t (run-hooks :statement-failed statement detail)
        (make-result statement state detail))))
