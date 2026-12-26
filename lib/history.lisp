@@ -37,8 +37,17 @@
   (loop for e in (record-entries n)
         when (getf e :owned) collect (rollback-backend e n)))
 
-(defun rollback (&optional (generation "1"))
-  (let ((n (parse-integer generation)))
+(defun rollback-number (generation arguments)
+  (unless (<= (length arguments) 1)
+    (shtar.conditions:fail 'shtar.conditions:config-error
+                           "rollback needs one generation number, got ~{~s~^ ~}" arguments))
+  (handler-case (parse-integer generation)
+    (error ()
+      (shtar.conditions:fail 'shtar.conditions:config-error
+                             "rollback needs one generation number, got ~s" generation))))
+
+(defun rollback (&rest arguments)
+  (let ((n (rollback-number (or (cl:first arguments) "1") arguments)))
     (if (not (member n (record-generations)))
         (format nil "no record ~a kept; shtar history lists them" n)
         (let ((results (sync-all (rollback-statements n))))

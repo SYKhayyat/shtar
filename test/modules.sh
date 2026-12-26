@@ -132,6 +132,23 @@ else
     sed -n '1,5p' "$tmp/failed-write.out"
 fi
 
+"$shtar" rollback abc --dir "$tmp/cfg" > "$tmp/rollback.out" 2>&1
+code=$?
+if [ "$code" = 2 ] && grep -q 'rollback needs one generation number' "$tmp/rollback.out"; then
+    ok "rollback with a non-numeric argument is a bad-input error"
+else
+    bad "rollback with a non-numeric argument is a bad-input error (exit $code)"
+    sed -n '1,4p' "$tmp/rollback.out"
+fi
+"$shtar" rollback 1 2 --dir "$tmp/cfg" > "$tmp/rollback.out" 2>&1
+code=$?
+if [ "$code" = 2 ] && grep -q 'rollback needs one generation number' "$tmp/rollback.out"; then
+    ok "rollback with an extra argument is a bad-input error"
+else
+    bad "rollback with an extra argument is a bad-input error (exit $code)"
+    sed -n '1,4p' "$tmp/rollback.out"
+fi
+
 hermetic_check || FAIL=$((FAIL + 1))
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
