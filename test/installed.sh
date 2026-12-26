@@ -31,20 +31,20 @@ sed -n '/^# --- shell quoting for the PATH advice ---/,/^# --- end shell quoting
 cat > "$tmp/want-advice" <<'SH'
 add /opt/$TOOLS/shtar/bin to PATH:  export PATH='/opt/$TOOLS/shtar/bin':"$PATH"
 SH
-if [ "$(path-advice '/opt/$TOOLS/shtar')" = "$(cat "$tmp/want-advice")" ]; then
+if [ "$(path_advice '/opt/$TOOLS/shtar')" = "$(cat "$tmp/want-advice")" ]; then
     ok "install.sh quotes a prefix holding a dollar as one shell word"
 else
     bad "install.sh quotes a prefix holding a dollar as one shell word"
-    path-advice '/opt/$TOOLS/shtar'
+    path_advice '/opt/$TOOLS/shtar'
 fi
 cat > "$tmp/want-quote" <<'SH'
 add /opt/it's/shtar/bin to PATH:  export PATH='/opt/it'\''s/shtar/bin':"$PATH"
 SH
-if [ "$(path-advice "/opt/it's/shtar")" = "$(cat "$tmp/want-quote")" ]; then
+if [ "$(path_advice "/opt/it's/shtar")" = "$(cat "$tmp/want-quote")" ]; then
     ok "install.sh escapes a single quote in the prefix"
 else
     bad "install.sh escapes a single quote in the prefix"
-    path-advice "/opt/it's/shtar"
+    path_advice "/opt/it's/shtar"
 fi
 
 for path in bin/shtar libexec/shtar-core share/shtar/backends/dir.lisp share/shtar/lib/guard.lisp; do

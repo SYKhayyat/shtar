@@ -25,7 +25,7 @@ die() { printf 'shtar: %s\n' "$*" >&2; exit 1; }
 sh_quote() {
   printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
 }
-path-advice() {
+path_advice() {
   printf 'add %s to PATH:  export PATH=%s:"$PATH"' "$1/bin" "$(sh_quote "$1/bin")"
 }
 # --- end shell quoting ---
@@ -154,5 +154,5 @@ installed_version=$("$prefix/bin/shtar" --version) || die "installed the files, 
 say "installed $installed_version in $prefix"
 case ":$PATH:" in
   *":$prefix/bin:"*) ;;
-  *) say "$(path-advice "$prefix")" ;;
+  *) say "$(path_advice "$prefix")" ;;
 esac
