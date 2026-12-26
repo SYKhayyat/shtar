@@ -3,7 +3,9 @@
 (in-package :shtar.text)
 
 (defun home ()
-  (or (sb-ext:posix-getenv "HOME") ""))
+  (let ((home (sb-ext:posix-getenv "HOME")))
+    (if (and home (plusp (length home))) home
+        (let ((dir (user-homedir-pathname))) (if dir (namestring dir) "")))))
 
 (defun home-expand (string)
   "STRING with a leading ~ replaced by the home directory."
