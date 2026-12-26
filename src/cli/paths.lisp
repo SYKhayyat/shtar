@@ -13,14 +13,16 @@
    (or (getf options :config)
        (format nil "~a/config.lisp" (shtar-directory options)))))
 (defun backend-directory (options)
-  "The search path: yours first, then the backends shipped with this shtar.
+  "The search path: the backends shipped with this shtar, then yours.
 Later directories win in LOAD-BACKENDS, so a user backend shadows a shipped one."
   (or (getf options :backend-dir)
       (search-path (format nil "~a/backends" (shtar-directory options))
                    (shipped "backends"))))
 (defun search-path (own shipped)
-  "OWN and SHIPPED as one search path, joined with the platform's separator."
-  (if shipped (join-path (list own shipped)) own))
+  "OWN and SHIPPED as one search path, joined with the platform's separator.
+The shipped directory comes first because later directories win in LOAD-BACKENDS,
+so OWN shadows whatever SHIPPED defines with the same name."
+  (if shipped (join-path (list shipped own)) own))
 (defun shipped (kind)
   "KIND ('backends' or 'lib') from the installed share directory, when it exists.
 $SHTAR_SHIPPED names that directory outright, which a checkout and a test use."
@@ -41,7 +43,7 @@ $SHTAR_SHIPPED names that directory outright, which a checkout and a test use."
 (defun binary-path ()
   (or (probe-file "/proc/self/exe") (first sb-ext:*posix-argv*)))
 (defun lib-directory (options)
-  "Where (include \"name\") looks after the file's own directory: yours, then shipped."
+  "Where (include \"name\") looks after the file's own directory: shipped, then yours."
   (or (getf options :lib-dir)
       (search-path (format nil "~a/lib" (shtar-directory options)) (shipped "lib"))))
 (defun record-file (options)

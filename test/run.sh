@@ -964,6 +964,28 @@ run sync --backend-dir "$cfg/backends:$tmp/shadow"
 expect_code "a search path syncs" 0
 expect_file "the later backend directory won" "$home/shadow/seven"
 
+# the default search path lets the user's own backend shadow a shipped one
+cat > "$cfg/backends/dir.lisp" <<'LISP'
+(defbackend dir
+  :check  "test -d \"$HOME/user-shadow/\"{1}"
+  :apply  "mkdir -p \"$HOME/user-shadow\" && : > \"$HOME/user-shadow/\"{1}")
+LISP
+printf '(dir "taken")\n' > "$cfg/config.lisp"
+run sync
+expect_code "sync with the default backend path" 0
+expect_file "a user backend shadows the shipped one on the default path" "$home/user-shadow/taken"
+cp "$root/backends/dir.lisp" "$cfg/backends/dir.lisp"
+
+# and the default lib path lets the user's own module win
+mkdir -p "$cfg/lib"
+cat > "$cfg/lib/guard.lisp" <<'LISP'
+(dir "~/user-guard")
+LISP
+printf '(include "guard")\n' > "$cfg/config.lisp"
+run sync
+expect_code "sync with a module from the user lib directory" 0
+expect_file "a user module shadows the shipped one on the default path" "$home/user-guard"
+
 # a config that came in on standard input
 printf '(mark "fromstdin")\n' > "$tmp/piped.lisp"
 out=$(cat "$tmp/piped.lisp" | "$SHTAR" check --config - 2>&1)
