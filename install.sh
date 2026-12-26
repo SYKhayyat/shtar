@@ -21,6 +21,15 @@ repo=SYKhayyat/shtar
 say() { printf 'shtar: %s\n' "$*"; }
 die() { printf 'shtar: %s\n' "$*" >&2; exit 1; }
 
+# --- shell quoting for the PATH advice ---
+sh_quote() {
+  printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+}
+path-advice() {
+  printf 'add %s to PATH:  export PATH=%s:"$PATH"' "$1/bin" "$(sh_quote "$1/bin")"
+}
+# --- end shell quoting ---
+
 usage() {
   cat <<'TEXT'
 usage: install.sh [--prefix DIR] [--version TAG]
@@ -145,5 +154,5 @@ installed_version=$("$prefix/bin/shtar" --version) || die "installed the files, 
 say "installed $installed_version in $prefix"
 case ":$PATH:" in
   *":$prefix/bin:"*) ;;
-  *) say "add $prefix/bin to PATH:  export PATH=\"$prefix/bin:\$PATH\"" ;;
+  *) say "$(path-advice "$prefix")" ;;
 esac

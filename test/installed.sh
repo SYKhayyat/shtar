@@ -23,6 +23,30 @@ FAIL=0
 ok()  { PASS=$((PASS + 1)); printf 'ok   %s\n' "$1"; }
 bad() { FAIL=$((FAIL + 1)); printf 'FAIL %s\n' "$1"; }
 
+# install.sh's PATH advice is one pasteable shell line: the prefix is quoted.
+sed -n '/^# --- shell quoting for the PATH advice ---/,/^# --- end shell quoting ---/p' \
+    "$root/install.sh" > "$tmp/install-quote.sh"
+# shellcheck disable=SC1090
+. "$tmp/install-quote.sh"
+cat > "$tmp/want-advice" <<'SH'
+add /opt/$TOOLS/shtar/bin to PATH:  export PATH='/opt/$TOOLS/shtar/bin':"$PATH"
+SH
+if [ "$(path-advice '/opt/$TOOLS/shtar')" = "$(cat "$tmp/want-advice")" ]; then
+    ok "install.sh quotes a prefix holding a dollar as one shell word"
+else
+    bad "install.sh quotes a prefix holding a dollar as one shell word"
+    path-advice '/opt/$TOOLS/shtar'
+fi
+cat > "$tmp/want-quote" <<'SH'
+add /opt/it's/shtar/bin to PATH:  export PATH='/opt/it'\''s/shtar/bin':"$PATH"
+SH
+if [ "$(path-advice "/opt/it's/shtar")" = "$(cat "$tmp/want-quote")" ]; then
+    ok "install.sh escapes a single quote in the prefix"
+else
+    bad "install.sh escapes a single quote in the prefix"
+    path-advice "/opt/it's/shtar"
+fi
+
 for path in bin/shtar libexec/shtar-core share/shtar/backends/dir.lisp share/shtar/lib/guard.lisp; do
     if [ -e "$prefix/$path" ]; then ok "installed $path"; else bad "installed $path"; fi
 done
