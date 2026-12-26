@@ -149,6 +149,40 @@ else
     sed -n '1,4p' "$tmp/rollback.out"
 fi
 
+cat > "$tmp/cfg/backends/stall.lisp" <<'LISP'
+(defbackend stall
+  :check "false"
+  :apply ": > \"$HOME/stall-started\"; while [ ! -e \"$HOME/stall-open\" ]; do sleep 0.05; done")
+LISP
+printf '(include "history")\n(stall "x")\n' > "$tmp/cfg/config.lisp"
+rec2=$tmp/lockrec.sexp
+"$shtar" sync --dir "$tmp/cfg" --record "$rec2" > "$tmp/stall-sync.out" 2>&1 &
+pid=$!
+n=0
+while [ ! -e "$HOME/stall-started" ] && [ "$n" -lt 100 ]; do
+    sleep 0.05
+    n=$((n + 1))
+done
+"$shtar" history --dir "$tmp/cfg" --record "$rec2" > "$tmp/lock-history.out" 2>&1
+code=$?
+if [ "$code" = 3 ] && grep -q 'another shtar' "$tmp/lock-history.out"; then
+    ok "history reads generations under the record lock"
+else
+    bad "history reads generations under the record lock (exit $code)"
+    sed -n '1,4p' "$tmp/lock-history.out"
+fi
+"$shtar" rollback 1 --dir "$tmp/cfg" --record "$rec2" > "$tmp/lock-rollback.out" 2>&1
+code=$?
+if [ "$code" = 3 ] && grep -q 'another shtar' "$tmp/lock-rollback.out"; then
+    ok "rollback selects its generation under the record lock"
+else
+    bad "rollback selects its generation under the record lock (exit $code)"
+    sed -n '1,4p' "$tmp/lock-rollback.out"
+fi
+kill -INT "$pid" 2>/dev/null
+wait "$pid" 2>/dev/null
+: > "$HOME/stall-open"
+
 hermetic_check || FAIL=$((FAIL + 1))
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

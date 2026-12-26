@@ -12,17 +12,18 @@
         when (getf e :owned) collect (format nil "~a~{ ~a~}" (getf e :backend) (getf e :args))))
 
 (defun history ()
-  (with-output-to-string (out)
-    (dolist (n (cons 0 (record-generations)))
-      (let* ((newer (history-owned n))
-             (older (history-owned (1+ n)))
-             (kept (or (zerop n) (member (1+ n) (record-generations)))))
-        (format out "~:[~a~;now~*~]: ~a~%" (zerop n) n
-                (if kept
-                    (format nil "~{+~a ~}~{-~a ~}"
-                            (set-difference newer older :test #'string=)
-                            (set-difference older newer :test #'string=))
-                    (format nil "~{~a ~}" newer)))))))
+  (shtar.record:with-record-held
+    (with-output-to-string (out)
+      (dolist (n (cons 0 (record-generations)))
+        (let* ((newer (history-owned n))
+               (older (history-owned (1+ n)))
+               (kept (or (zerop n) (member (1+ n) (record-generations)))))
+          (format out "~:[~a~;now~*~]: ~a~%" (zerop n) n
+                  (if kept
+                      (format nil "~{+~a ~}~{-~a ~}"
+                              (set-difference newer older :test #'string=)
+                              (set-difference older newer :test #'string=))
+                      (format nil "~{~a ~}" newer))))))))
 
 (defun rollback-backend (entry n)
   (let* ((name (getf entry :backend))
@@ -48,9 +49,10 @@
 
 (defun rollback (&rest arguments)
   (let ((n (rollback-number (or (cl:first arguments) "1") arguments)))
-    (if (not (member n (record-generations)))
-        (format nil "no record ~a kept; shtar history lists them" n)
-        (let ((results (sync-all (rollback-statements n))))
-          (print-results results)
-          (summary-line results)
-          (if (plusp (shtar.report:failed-count results)) 1 0)))))
+    (shtar.record:with-record-held
+      (if (not (member n (record-generations)))
+          (format nil "no record ~a kept; shtar history lists them" n)
+          (let ((results (shtar.engine:sync-all-held (rollback-statements n) nil)))
+            (print-results results)
+            (summary-line results)
+            (if (plusp (shtar.report:failed-count results)) 1 0))))))
