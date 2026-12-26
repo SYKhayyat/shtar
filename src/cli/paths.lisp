@@ -4,9 +4,14 @@
       (environment-nonempty "SHTAR_DIR")
       (environment-path "XDG_CONFIG_HOME" "/shtar")
       (format nil "~a/.config/shtar" (or (home-directory) ""))))
+(defun literal-namestring (string)
+  "STRING, a file name as the user typed it, spelled as a Lisp namestring in which
+* ? and [ are ordinary characters and not a wildcard."
+  (namestring (sb-ext:parse-native-namestring string)))
 (defun config-file (options)
-  (or (getf options :config)
-      (format nil "~a/config.lisp" (shtar-directory options))))
+  (literal-namestring
+   (or (getf options :config)
+       (format nil "~a/config.lisp" (shtar-directory options)))))
 (defun backend-directory (options)
   "The search path: yours first, then the backends shipped with this shtar.
 Later directories win in LOAD-BACKENDS, so a user backend shadows a shipped one."
