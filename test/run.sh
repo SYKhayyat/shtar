@@ -2151,6 +2151,11 @@ section
 run init "$tmp/fresh-again"
 expect_code "init writes a config" 0
 expect_no_file "and leaves no temporary file behind" "$tmp/fresh-again/config.tmp"
+(cd "$tmp" && "$SHTAR" init relcfg > "$tmp/rel-init.out" 2>&1)
+code=$?
+expect_code "init accepts a relative directory" 0
+expect_file "and writes its config there" "$tmp/relcfg/config.lisp"
+expect_no_file "with no temporary file left" "$tmp/relcfg/config.tmp"
 mkdir -p "$home/locked"
 chmod 500 "$home/locked"
 if [ "$(id -u)" = 0 ]; then

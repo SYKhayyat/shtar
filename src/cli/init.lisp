@@ -47,7 +47,8 @@
 
 (defun write-starter (file)
   "Write FILE whole or not at all: a torn starter is refused as already existing."
-  (let ((temp (make-pathname :defaults file :name "config" :type "tmp")))
+  (let* ((file (merge-pathnames file))
+         (temp (make-pathname :defaults file :name "config" :type "tmp")))
     (handler-case
         (progn (write-starter-file temp)
                (rename-file temp file))
