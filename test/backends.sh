@@ -372,13 +372,22 @@ else
     printf '%s\n' "$out" | head -4
 fi
 
+# A PATH with no managers on it. shtar starts `sh` through PATH on Windows, so
+# the shell's own directory has to stay there.
+bare_path() {
+    case $(uname -s) in
+        MINGW* | MSYS* | CYGWIN*) printf '%s:%s' "$1" "$(dirname "$(command -v sh)")" ;;
+        *) printf '%s' "$1" ;;
+    esac
+}
+
 ## npm: a machine without npm prunes nothing and fails nothing --------------
 newcase npm-absent-prune
 shipped npm
 printf '(npm "typescript")\n' > "$cfg/config.lisp"
 mkdir -p "$home/empty"
 if [ -x "$root/shtar-core" ]; then
-    out=$(cd "$home" && PATH="$home/empty" SHTAR_GUARD=off "$shtar" sync --prune --no-record \
+    out=$(cd "$home" && PATH="$(bare_path "$home/empty")" SHTAR_GUARD=off "$shtar" sync --prune --no-record \
           --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
     code=$?
     if [ "$code" = 0 ] && printf '%s' "$out" | grep -qF '[skip] npm'; then
@@ -397,7 +406,7 @@ shipped cargo
 printf '(cargo "ripgrep")\n' > "$cfg/config.lisp"
 mkdir -p "$home/empty"
 if [ -x "$root/shtar-core" ]; then
-    out=$(cd "$home" && PATH="$home/empty" "$shtar" sync --no-record \
+    out=$(cd "$home" && PATH="$(bare_path "$home/empty")" "$shtar" sync --no-record \
           --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
     code=$?
     if [ "$code" = 0 ] && printf '%s' "$out" | grep -qF 'this machine has no cargo'; then
@@ -415,7 +424,7 @@ shipped github
 printf '(github "https://example.invalid/repo" "~/project")\n' > "$cfg/config.lisp"
 mkdir -p "$home/empty"
 if [ -x "$root/shtar-core" ]; then
-    out=$(cd "$home" && PATH="$home/empty" "$shtar" sync --no-record \
+    out=$(cd "$home" && PATH="$(bare_path "$home/empty")" "$shtar" sync --no-record \
           --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
     code=$?
     if [ "$code" = 0 ] && printf '%s' "$out" | grep -qF 'this machine has no git'; then
