@@ -138,7 +138,7 @@ invariant "a read-time evaluation that times out is a config error" 2 "$shtar" c
 expect_in "$tmp/out" "cannot read a form here" "and the timeout is reported as a reader error"
 printf '(error (quote unbound-variable) :name 42)\n' > "$tmp/unbound-name.lisp"
 invariant "a crafted unbound-variable name is a config error" 2 "$shtar" check --dir "$cfg" --config "$tmp/unbound-name.lisp"
-expect_in "$tmp/out" "quote it as '42'" "and the hint names it without crashing"
+expect_in "$tmp/out" "quote it as '42," "and the hint names it without crashing"
 awk 'BEGIN{s="";for(i=0;i<200000;i++)s=s "y";print "(dir \"" s "\")"}' > "$tmp/huge.lisp"
 invariant "a 200 KB argument" 1 "$shtar" check --dir "$cfg" --config "$tmp/huge.lisp"
 : > "$tmp/empty.lisp"
