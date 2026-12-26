@@ -34,11 +34,17 @@ back in: shtar emit sexp | shtar check --config -"
   "BYTES as UTF-8 text; an invalid sequence is the caller's error to report."
   (sb-ext:octets-to-string bytes :external-format :utf-8))
 
+(defun strip-bom (text)
+  "TEXT without one leading UTF-8 byte-order mark."
+  (if (and (plusp (length text)) (char= (char text 0) (code-char #xFEFF)))
+      (subseq text 1)
+      text))
+
 #+win32
 (defun text-of-file (path)
   "Every character of PATH, read as a stream on Windows."
   (with-open-file (in path :external-format :utf-8)
-    (read-all in)))
+    (strip-bom (read-all in))))
 
 #+win32
 (defun read-all (in)
@@ -56,7 +62,7 @@ SBCL's buffered reader asks select() before reading a FIFO, and macOS select()
 does not call a named FIFO readable at end of file, so the refill would wait
 there for ever; read(2) answers 0 at once and works on pipes and files alike."
   (with-open-file (in path :element-type '(unsigned-byte 8))
-    (decode-utf8 (read-all-bytes (sb-sys:fd-stream-fd in)))))
+    (strip-bom (decode-utf8 (read-all-bytes (sb-sys:fd-stream-fd in))))))
 
 #-win32
 (defun read-all-bytes (fd)

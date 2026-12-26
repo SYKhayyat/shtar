@@ -142,6 +142,9 @@ invariant "empty config" 0 "$shtar" check --dir "$cfg" --config "$tmp/empty.lisp
 printf '(dir "~/before-eof")\n:eof\n(dir "~/after-eof")\n' > "$tmp/eofkw.lisp"
 invariant "a top-level :eof keyword does not end the config" 1 "$shtar" check --dir "$cfg" --config "$tmp/eofkw.lisp"
 expect_in "~/after-eof" "$tmp/out" "and forms after :eof are still read"
+printf '\357\273\277(dir "~/bom")\n' > "$tmp/bom.lisp"
+invariant "a UTF-8 BOM is not part of the first form" 1 "$shtar" check --dir "$cfg" --config "$tmp/bom.lisp"
+expect_in "~/bom" "$tmp/out" "and the BOM-saved config reads as written"
 # A config arriving through a pipe. The writer is its own sh process: the
 # parent shell never opens the FIFO, so there is no redirection rendezvous to
 # deadlock on macOS bash, and the wait is bounded so a hang is a named FAIL.
