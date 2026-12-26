@@ -11,11 +11,15 @@ back in: shtar emit sexp | shtar check --config -"
   (and (stringp path) (string= path "-")))
 
 (defun slurp-standard-input ()
-  "Standard input as one string."
-  (with-output-to-string (out)
-    (loop for line = (read-line *standard-input* nil nil)
-          while line
-          do (write-line line out))))
+  "Standard input as one string, decoded as UTF-8 whatever the stream's format."
+  (let ((text (with-output-to-string (out)
+                (loop for line = (read-line *standard-input* nil nil)
+                      while line
+                      do (write-line line out)))))
+    (strip-bom
+     (decode-utf8
+      (sb-ext:string-to-octets text
+                               :external-format (stream-external-format *standard-input*))))))
 
 (defun slurp-file (path)
   "The whole file, read as a stream so a pipe or FIFO works too."
