@@ -111,30 +111,20 @@ snapshot() {                       # snapshot HOME
       done )
 }
 
-# The image is built from the sources this tree has *now*: a cached ./shtar-core
-# would be an instrument that lies as soon as someone mutates src/, which is
-# exactly what test/mutants.sh does.
+# The image is built from the sources this tree has *now*: `make image'
+# rebuilds whenever a source is newer, so a cached ./shtar-core never lies --
+# including when test/mutants.sh edits a copy of the tree and builds there.
 build_image() {
     printf 'building a saved image of this tree: '
-    if sbcl --noinform --non-interactive --disable-debugger \
-         --eval '(require :asdf)' \
-         --eval "(asdf:load-asd #p\"$root/shtar.asd\")" \
-         --eval '(asdf:load-system :shtar)' \
-         --eval "(sb-ext:save-lisp-and-die #p\"$tmp/shtar-core\" \
-:toplevel #'shtar.cli:main-entry :executable t)" > "$tmp/build.log" 2>&1
-    then
+    if make -s -C "$root" image > "$tmp/build.log" 2>&1; then
         printf 'ok\n'
     else
         printf 'FAILED\n'
         tail -20 "$tmp/build.log"
         exit 1
     fi
-    printf '#!/bin/sh\nexec %s/shtar-core --end-runtime-options "$@"\n' "$tmp" > "$tmp/shtar"
+    printf '#!/bin/sh\nexec "%s/shtar-core" --end-runtime-options "$@"\n' "$root" > "$tmp/shtar"
     chmod +x "$tmp/shtar"
-    # A runtime that loads its zstd from @loader_path needs it beside the core.
-    if [ -f "$root/libzstd.1.dylib" ]; then
-        cp "$root/libzstd.1.dylib" "$tmp/libzstd.1.dylib"
-    fi
 }
 
 # The kinds this tree implements, asked of the tool itself.

@@ -8,8 +8,14 @@ SHAREDIR = $(DESTDIR)$(PREFIX)/share/shtar
 
 all: test
 
-test: image unit e2e fences shape contract doc-check budget \
-      backends hostile quoting usage roundtrip modules fuzz installed harness-mutation
+# The gates own nothing shared but the saved image, so they run at once.
+# scripts/parallel.sh prints each gate's log whole when it finishes and fails
+# the run when any gate failed.
+TEST_TARGETS = e2e installed fences harness-mutation hostile backends quoting \
+               modules usage roundtrip fuzz unit contract doc-check shape budget
+
+test: image
+	sh scripts/parallel.sh $(TEST_TARGETS)
 
 # The core stays small: a feature that does not fit is a module in lib/.
 # The ceiling is 4500 so the reader, guard and emit hardening can keep their
@@ -102,9 +108,15 @@ doc-check:
 # SBCL parses a few words of its own before MAIN runs (--help, --version,
 # --core), so the image is invoked with --end-runtime-options:
 #     ./shtar-core --end-runtime-options check
-image:
-	$(SBCL) $(SBFLAGS) --load run-image.lisp
+#
+# The image is a file target, so `make test', `make install' and the fence
+# suite's own image share one compile instead of paying it three times; any
+# newer source rebuilds it.
+image: shtar-core
 	@echo "built ./shtar-core -- run it as: ./shtar-core --end-runtime-options VERB"
+
+shtar-core: shtar.asd run-image.lisp $(wildcard src/*/*.lisp)
+	$(SBCL) $(SBFLAGS) --load run-image.lisp
 
 # The image is what gets installed: 30 ms, not 1.2 s of compiling at startup.
 # `shtar' is three lines of sh around it, because SBCL reads --version and

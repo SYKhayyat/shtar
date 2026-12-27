@@ -5,9 +5,9 @@ on:
     branches: [ main ]
   pull_request:
   workflow_dispatch:
-  # The nightly carries the long fuzz pass and the broad container matrix;
-  # nightly rather than per-push because the answer moves on input we can
-  # invent, not on every commit.
+  # The nightly carries the long fuzz pass, the broad container matrix, the
+  # fence mutants and the NixOS VM: nightly rather than per-push because the
+  # answer moves on input we can invent, not on every commit.
   schedule:
     - cron: '0 3 * * *'
 
@@ -107,9 +107,11 @@ jobs:
 
   # The same gates on the systems a stranger's machine actually is: glibc apt,
   # glibc snap-era Ubuntu, and musl/busybox Alpine. A gate that only passes on
-  # the author's shell is a gate with a country in it.
+  # the author's shell is a gate with a country in it. Nightly: six full `make
+  # test' runs and six image builds are the broad half, not the per-push gate.
   containers:
-    name: Integration (${{ matrix.distro }})
+    name: Integration (${{ matrix.distro }}, nightly)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -335,23 +337,13 @@ jobs:
     - name: Run the tour inside it
       run: docker run --rm shtar-image
 
-  # The harness is trustworthy because its checks CAN go red: replace the
-  # binary with one that does nothing and count how many checks still pass.
-  harness-mutation:
-    name: Harness mutation (can the checks fail?)
-    permissions:
-      contents: read
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-    - uses: actions/checkout@v7
-    - name: Stub the binary and run the e2e suite
-      run: sh test/harness-mutation.sh
-
   # One mutant per fence, on a copy of the tree: a fence nobody has broken on
-  # purpose may be measuring nothing.
+  # purpose may be measuring nothing. Nightly: every mutant pays its own
+  # compile, and the fences it guards change slowly. The harness mutation gate
+  # (a stub binary must turn the suite red) runs per push inside `make test'.
   mutants:
-    name: Fence mutants
+    name: Fence mutants (nightly)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     permissions:
       contents: read
     runs-on: ubuntu-latest
