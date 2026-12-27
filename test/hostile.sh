@@ -279,6 +279,11 @@ invariant "a signalling :when is a statement failure" 1 "$shtar" check --dir "$c
 if grep -qF 'backend "w": :when function signalled' "$tmp/out"; then ok "and the message names the backend and :when"; else bad "and the message names the backend and :when"; sed -n '1,3p' "$tmp/out"; fi
 printf '(defbackend w :check "false" :apply "true" :when (lambda (s) (declare (ignore s)) (sb-ext:with-timeout 0.01 (sleep 1))))\n' > "$cfg/backends/m.lisp"
 invariant "a non-error condition escaping a :when is a statement failure" 1 "$shtar" check --dir "$cfg"
+# A :lock that times out is a non-error serious condition raised past the
+# per-statement guards: only the phase guard stands between it and a crash.
+printf '(defbackend k :check "true" :apply "true" :lock (lambda (s) (declare (ignore s)) (sb-ext:with-timeout 0.01 (sleep 1))))\n(k "x")\n' > "$cfg/backends/m.lisp"
+printf '(k "x")\n' > "$cfg/config.lisp"
+invariant "a non-error condition escaping a :lock is a statement failure" 1 "$shtar" check --dir "$cfg"
 printf '(defbackend f :check "false" :apply "false" :on-failure (lambda (s r) (declare (ignore s r)) (error "olive")))\n(f "x")\n' > "$cfg/backends/m.lisp"
 printf '(f "x")\n' > "$cfg/config.lisp"
 invariant "a signalling :on-failure is a statement failure" 1 "$shtar" sync --dir "$cfg"
