@@ -257,7 +257,7 @@ dnf)
                 exit $status
             fi
             echo "Installed Packages"
-            all ;;
+            for name in $(all); do echo "$name.x86_64  1.0  @System"; done ;;
         install) for name in $(names "$@"); do put "$name"; done ;;
         remove|erase) for name in $(names "$@"); do drop "$name"; done ;;
         *) exit 1 ;;
