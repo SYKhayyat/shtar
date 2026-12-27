@@ -285,6 +285,29 @@ else
     printf '%s\n' "$out" | head -4
 fi
 
+## npm: a nonzero exit with only the root line is a failed list ----------
+newcase npm-root-exit1
+shipped npm
+cat > "$fakebin/npm" <<'SH'
+#!/bin/sh
+case "${1:-}" in
+    (ls)
+        printf '/usr/lib/node_modules\n'
+        exit 1 ;;
+    (*) exit 1 ;;
+esac
+SH
+chmod 755 "$fakebin/npm"
+out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" adopt npm \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 2 ] && printf '%s' "$out" | grep -qF ':list failed (exit 1)'; then
+    ok "npm: a nonzero exit with only the root line is a reported failure"
+else
+    bad "npm: a nonzero exit with only the root line is a reported failure (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+
 fakegit() { # a git that answers --version and nothing else
     printf '#!/bin/sh\ncase "${1:-}" in (--version) echo "git version 2.0" ;; (*) exit 1 ;; esac\n' > "$fakebin/git"
     chmod 755 "$fakebin/git"
