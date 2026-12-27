@@ -914,6 +914,45 @@ else
     printf '%s\n' "$out" | head -4
 fi
 
+## zypper: pattern and product rows are not packages -----------------------
+newcase zypper-pattern
+shipped zypper
+cat > "$fakebin/zypper" <<'SH'
+#!/bin/sh
+case "$*" in
+    (*search*)
+        printf '%s\n' 'S | Name | Summary | Type' '--+------+---------+------' \
+            'i | jq | JSON processor | package' \
+            'i | base | Minimal System | pattern' \
+            'i | openSUSE Leap 15.5 | openSUSE Leap | product' ;;
+    (*remove*|*install*)
+        printf '%s\n' "$*" >> "$HOME/zypper.log" ;;
+    (*) exit 0 ;;
+esac
+SH
+chmod 755 "$fakebin/zypper"
+printf '(zypper "jq")\n' > "$cfg/config.lisp"
+out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" adopt zypper \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && printf '%s' "$out" | grep -qF '(zypper "jq")' \
+   && ! printf '%s' "$out" | grep -qE 'base|openSUSE'; then
+    ok "zypper: pattern and product rows are not adopted as packages"
+else
+    bad "zypper: pattern and product rows are not adopted as packages (exit $code)"
+    printf '%s\n' "$out" | head -6
+fi
+out=$(cd "$home" && PATH="$fakebin:$PATH" SHTAR_GUARD=off "$shtar" sync --prune --no-record \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && [ ! -e "$home/zypper.log" ]; then
+    ok "zypper: pattern and product rows are not pruned as packages"
+else
+    bad "zypper: pattern and product rows are not pruned as packages (exit $code)"
+    printf '%s\n' "$out" | head -6
+    [ -e "$home/zypper.log" ] && sed -n '1,3p' "$home/zypper.log"
+fi
+
 hermetic_check || FAIL=$((FAIL + 1))
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
