@@ -111,30 +111,20 @@ snapshot() {                       # snapshot HOME
       done )
 }
 
-# The image is built from the sources this tree has *now*: a cached ./shtar-core
-# would be an instrument that lies as soon as someone mutates src/, which is
-# exactly what test/mutants.sh does.
+# The image is built from the sources this tree has *now*: `make image'
+# rebuilds whenever a source is newer, so a cached ./shtar-core never lies --
+# including when test/mutants.sh edits a copy of the tree and builds there.
 build_image() {
     printf 'building a saved image of this tree: '
-    if sbcl --noinform --non-interactive --disable-debugger \
-         --eval '(require :asdf)' \
-         --eval "(asdf:load-asd #p\"$root/shtar.asd\")" \
-         --eval '(asdf:load-system :shtar)' \
-         --eval "(sb-ext:save-lisp-and-die #p\"$tmp/shtar-core\" \
-:toplevel #'shtar.cli:main-entry :executable t)" > "$tmp/build.log" 2>&1
-    then
+    if make -s -C "$root" image > "$tmp/build.log" 2>&1; then
         printf 'ok\n'
     else
         printf 'FAILED\n'
         tail -20 "$tmp/build.log"
         exit 1
     fi
-    printf '#!/bin/sh\nexec %s/shtar-core --end-runtime-options "$@"\n' "$tmp" > "$tmp/shtar"
+    printf '#!/bin/sh\nexec "%s/shtar-core" --end-runtime-options "$@"\n' "$root" > "$tmp/shtar"
     chmod +x "$tmp/shtar"
-    # A runtime that loads its zstd from @loader_path needs it beside the core.
-    if [ -f "$root/libzstd.1.dylib" ]; then
-        cp "$root/libzstd.1.dylib" "$tmp/libzstd.1.dylib"
-    fi
 }
 
 # The kinds this tree implements, asked of the tool itself.
@@ -1672,23 +1662,29 @@ fence_install() {
     fi
     work=$tmp/install
     mkdir -p "$work"
-    had_dist=no
-    [ -d "$root/dist" ] && had_dist=yes
     # package.sh reads the tree it stands in and writes ./dist, like CI runs it.
+    # It stands in a throwaway copy of the tree, not in $root: the gates run at
+    # once (scripts/parallel.sh) and harness-mutation tars $root while this one
+    # would be creating and removing $root/dist under it.
+    tree=$work/tree
+    mkdir -p "$tree"
+    cp -R "$root/scripts" "$root/backends" "$root/lib" "$tree/"
+    cp "$root/README.org" "$root/CHANGELOG.md" "$root/LICENSE" "$tree/"
+    for lib in "$root"/lib*.dylib; do
+        [ -f "$lib" ] && cp "$lib" "$tree/"
+    done
     case $(uname -s) in Darwin) host_os=darwin ;; *) host_os=linux ;; esac
-    ( cd "$root" && SHTAR_CORE=$SHTAR sh scripts/package.sh "$host_os" "$(uname -m)" ) \
+    ( cd "$tree" && SHTAR_CORE=$SHTAR sh scripts/package.sh "$host_os" "$(uname -m)" ) \
         > "$work/package.log" 2>&1
     built=$?
-    tarball=$root/dist/shtar-$host_os-$(uname -m).tar.gz
+    tarball=$tree/dist/shtar-$host_os-$(uname -m).tar.gz
     if [ "$built" -ne 0 ] || [ ! -f "$tarball" ]; then
         bad "a release tarball is built from this tree"
         head -3 "$work/package.log"
-        [ "$had_dist" = yes ] || rm -rf "$root/dist"
         return
     fi
     ok "a release tarball is built from this tree"
     mv "$tarball" "$work/"
-    [ "$had_dist" = yes ] || rm -rf "$root/dist"
     tarball=$work/$(basename "$tarball")
     ( cd "$work" && SHTAR_PREFIX="$work/prefix" SHTAR_URL="file://$tarball" \
         sh "$root/install.sh" ) > "$work/install.log" 2>&1

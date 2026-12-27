@@ -12,9 +12,32 @@ if [ $# -gt 0 ]; then
     exec sh "$root/test/fences.sh" "$@"
 fi
 
-SHTAR=${SHTAR:-$root/shtar}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+
+# A run is several hundred shtar calls. The saved image is the same program at
+# 30 ms a call where the development wrapper pays a load at each; a tree that
+# was never built, a mutated copy that must not borrow a stale image
+# (test/mutants.sh), and an image older than the sources it was built from
+# (an edit after the last `make image') all fall back to the wrapper.
+if [ -z "${SHTAR:-}" ]; then
+    fresh=no
+    if [ -x "$root/shtar-core" ] &&
+       [ -z "$(find "$root/src" "$root/shtar.asd" "$root/run-image.lisp" \
+                    -newer "$root/shtar-core" 2>/dev/null | head -n 1)" ]; then
+        fresh=yes
+    fi
+    if [ "$fresh" = yes ]; then
+        SHTAR=$tmp/shtar
+        printf '#!/bin/sh\nexec "%s" --end-runtime-options "$@"\n' "$root/shtar-core" > "$SHTAR"
+        chmod 755 "$SHTAR"
+        SHTAR_SHIPPED=$root
+        export SHTAR_SHIPPED
+    else
+        SHTAR=$root/shtar
+    fi
+fi
+
 cfg=$tmp/cfg
 mkdir -p "$cfg/backends"
 SHTAR_DIR=$cfg
