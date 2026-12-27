@@ -1662,23 +1662,29 @@ fence_install() {
     fi
     work=$tmp/install
     mkdir -p "$work"
-    had_dist=no
-    [ -d "$root/dist" ] && had_dist=yes
     # package.sh reads the tree it stands in and writes ./dist, like CI runs it.
+    # It stands in a throwaway copy of the tree, not in $root: the gates run at
+    # once (scripts/parallel.sh) and harness-mutation tars $root while this one
+    # would be creating and removing $root/dist under it.
+    tree=$work/tree
+    mkdir -p "$tree"
+    cp -R "$root/scripts" "$root/backends" "$root/lib" "$tree/"
+    cp "$root/README.org" "$root/CHANGELOG.md" "$root/LICENSE" "$tree/"
+    for lib in "$root"/lib*.dylib; do
+        [ -f "$lib" ] && cp "$lib" "$tree/"
+    done
     case $(uname -s) in Darwin) host_os=darwin ;; *) host_os=linux ;; esac
-    ( cd "$root" && SHTAR_CORE=$SHTAR sh scripts/package.sh "$host_os" "$(uname -m)" ) \
+    ( cd "$tree" && SHTAR_CORE=$SHTAR sh scripts/package.sh "$host_os" "$(uname -m)" ) \
         > "$work/package.log" 2>&1
     built=$?
-    tarball=$root/dist/shtar-$host_os-$(uname -m).tar.gz
+    tarball=$tree/dist/shtar-$host_os-$(uname -m).tar.gz
     if [ "$built" -ne 0 ] || [ ! -f "$tarball" ]; then
         bad "a release tarball is built from this tree"
         head -3 "$work/package.log"
-        [ "$had_dist" = yes ] || rm -rf "$root/dist"
         return
     fi
     ok "a release tarball is built from this tree"
     mv "$tarball" "$work/"
-    [ "$had_dist" = yes ] || rm -rf "$root/dist"
     tarball=$work/$(basename "$tarball")
     ( cd "$work" && SHTAR_PREFIX="$work/prefix" SHTAR_URL="file://$tarball" \
         sh "$root/install.sh" ) > "$work/install.log" 2>&1

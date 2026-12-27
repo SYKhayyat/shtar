@@ -353,7 +353,9 @@ jobs:
     - name: SBCL and python3
       run: sudo apt-get update && sudo apt-get install -y sbcl python3
     - name: make mutants
-      run: make mutants 2>&1 | tee /tmp/mutants.log
+      run: |
+        set -o pipefail
+        make mutants 2>&1 | tee /tmp/mutants.log
     - name: Keep the mutant log
       if: always()
       uses: actions/upload-artifact@v7

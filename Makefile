@@ -28,8 +28,12 @@ budget:
 shape:
 	$(SBCL) $(SBFLAGS) --load test/shape-test.lisp
 
+# The SBCL gates below compile the same system and, in `make test', they run
+# at once (scripts/parallel.sh). ASDF locks nothing while it writes a fasl, so
+# each gets a throwaway cache of its own: the way test/run.sh already does.
 unit:
-	$(SBCL) $(SBFLAGS) --load test/template-test.lisp
+	@c=$$(mktemp -d); trap 'rm -rf "$$c"' EXIT; \
+	XDG_CACHE_HOME=$$c $(SBCL) $(SBFLAGS) --load test/template-test.lisp
 
 e2e:
 	sh test/run.sh
@@ -95,14 +99,16 @@ vm-test:
 # The parts of the project that promise each other something: version, verbs,
 # options, backends, modules, the example, and the manual naming all of it.
 contract:
-	$(SBCL) $(SBFLAGS) --load test/contract-test.lisp
+	@c=$$(mktemp -d); trap 'rm -rf "$$c"' EXIT; \
+	XDG_CACHE_HOME=$$c $(SBCL) $(SBFLAGS) --load test/contract-test.lisp
 
 # The manual's verb list is generated from the table; doc-check fails when stale.
 doc:
 	$(SBCL) $(SBFLAGS) --load doc/build.lisp
 
 doc-check:
-	$(SBCL) $(SBFLAGS) --load test/reference-test.lisp
+	@c=$$(mktemp -d); trap 'rm -rf "$$c"' EXIT; \
+	XDG_CACHE_HOME=$$c $(SBCL) $(SBFLAGS) --load test/reference-test.lisp
 
 # A saved image starts without compiling anything: same program, no ASDF.
 # SBCL parses a few words of its own before MAIN runs (--help, --version,
