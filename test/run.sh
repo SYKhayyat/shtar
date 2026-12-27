@@ -2387,6 +2387,67 @@ fi
 rm -f "$nlcfg"
 
 section
+### emit sexp quotes a backend name that needs |...| ------------------------
+cat > "$cfg/backends/quoted.lisp" <<'LISP'
+(defbackend |my backend| :check "test -d {1}" :apply "mkdir -p -- {1}")
+(defbackend |paren (name)| :check "test -d {1}" :apply "mkdir -p -- {1}")
+(defbackend |a\|b\\c| :check "test -d {1}" :apply "mkdir -p -- {1}")
+LISP
+cat > "$cfg/config.lisp" <<'LISP'
+(|MY BACKEND| "~/x")
+(|PAREN (NAME)| "~/y")
+(|A\|B\\C| "~/z")
+LISP
+out=$("$SHTAR" emit sexp 2>/dev/null)
+code=$?
+expect_code "emit sexp writes a backend whose name needs quoting" 0
+printf '%s\n' "$out" > "$home/quoted.lisp"
+if grep -qF '(|MY BACKEND| "~/x")' "$home/quoted.lisp"; then
+    ok "emit sexp names the backend verb as a readable symbol token"
+else
+    bad "emit sexp names the backend verb as a readable symbol token"; grep 'MY' "$home/quoted.lisp"
+fi
+if grep -qF '(|A\|B\\C| "~/z")' "$home/quoted.lisp"; then
+    ok "emit sexp escapes a bar and a backslash inside the verb name"
+else
+    bad "emit sexp escapes a bar and a backslash inside the verb name"; grep 'B' "$home/quoted.lisp"
+fi
+run check --config "$home/quoted.lisp"
+expect_code "the emitted config reads back and finds its backends" 1
+expect_in "and the quoted statement keeps its backend" "my backend"
+grep -v '^;;' "$home/quoted.lisp" | grep -v '^$' > "$home/quoted-one.stmts"
+"$SHTAR" emit sexp --config "$home/quoted.lisp" 2>/dev/null | grep -v '^;;' | grep -v '^$' > "$home/quoted-two.stmts"
+if cmp -s "$home/quoted-one.stmts" "$home/quoted-two.stmts"; then
+    ok "the quoted backend emits the same statements on a second pass"
+else
+    bad "the quoted backend emits the same statements on a second pass"
+    diff "$home/quoted-one.stmts" "$home/quoted-two.stmts" | head
+fi
+
+section
+### emit sh keeps a newline in a Lisp backend name inside its comment ------
+cat > "$cfg/config.lisp" <<'LISP'
+(defbackend |evil
+: > pwned #| :lisp (lambda (action args) t))
+(|EVIL
+: > PWNED #| "x")
+LISP
+out=$("$SHTAR" emit sh 2>/dev/null)
+code=$?
+expect_code "emit sh writes a script for a Lisp backend named with a newline" 0
+printf '%s\n' "$out" > "$home/evil.sh"
+if sh -n "$home/evil.sh" 2>/dev/null; then ok "the script with the odd backend name is valid shell"; else bad "the script with the odd backend name is valid shell"; fi
+if grep -qiF 'backend evil\x0a: > pwned # is a Lisp function' "$home/evil.sh"; then
+    ok "the backend name is escaped onto the comment line"
+else
+    bad "the backend name is escaped onto the comment line"; grep 'backend' "$home/evil.sh"
+fi
+( cd "$home" && HOME=$home sh "$home/evil.sh" >/dev/null 2>&1 )
+code=$?
+expect_code "the emitted script with the odd backend name runs clean" 0
+expect_no_file "and the backend name cannot become a command" "$home/pwned"
+
+section
 ### emit sh runs each template in a subshell --------------------------------
 mkdir -p "$home/sub" "$home/work"
 cat > "$cfg/backends/here.lisp" <<'LISP'
