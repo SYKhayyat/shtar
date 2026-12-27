@@ -25,6 +25,11 @@
       (depth-two-char-p text i #\# #\+)
       (depth-two-char-p text i #\# #\-)))
 
+(defun depth-delimited-p (c)
+  "Does C open a string or |symbol|, or is it blank space?"
+  (or (member c '(#\" #\|) :test #'char=)
+      (member c '(#\Space #\Tab #\Newline #\Return #\Page) :test #'char=)))
+
 (defun depth-comment-start-p (text i)
   (or (char= (char text i) #\;)
       (depth-two-char-p text i #\# #\|)))
