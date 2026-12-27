@@ -99,6 +99,54 @@ else
     [ -e "$home/removed.log" ] && sed -n '1,3p' "$home/removed.log"
 fi
 
+## dnf: informational lines before the header are not package names -------
+newcase dnf-info
+shipped dnf
+cat > "$fakebin/dnf" <<'SH'
+#!/bin/sh
+case "${1:-}" in
+    (list)
+        printf '%s\n' 'Updating Subscription Management repositories.' \
+            'Unable to read consumer identity' '' \
+            'This system is not registered with an entitlement server.' \
+            'Installed Packages' \
+            'bash.x86_64 5.1.8-9.el9 @System'
+        exit 0 ;;
+    (remove|erase)
+        shift
+        for word in "$@"; do
+            case $word in
+                (-*) ;;
+                (*) printf '%s\n' "$word" >> "$HOME/removed.log" ;;
+            esac
+        done
+        exit 0 ;;
+    (*) exit 0 ;;
+esac
+SH
+chmod 755 "$fakebin/dnf"
+printf '(dnf "bash")\n' > "$cfg/config.lisp"
+out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" adopt dnf \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && printf '%s' "$out" | grep -qF '(dnf "bash")' \
+   && ! printf '%s' "$out" | grep -qE 'Unable|Installed'; then
+    ok "dnf: informational lines before the header are not adopted as packages"
+else
+    bad "dnf: informational lines before the header are not adopted as packages (exit $code)"
+    printf '%s\n' "$out" | head -6
+fi
+out=$(cd "$home" && PATH="$fakebin:$PATH" SHTAR_GUARD=off "$shtar" sync --prune --no-record \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && [ ! -e "$home/removed.log" ]; then
+    ok "dnf: informational lines before the header are not pruned as packages"
+else
+    bad "dnf: informational lines before the header are not pruned as packages (exit $code)"
+    printf '%s\n' "$out" | head -6
+    [ -e "$home/removed.log" ] && sed -n '1,3p' "$home/removed.log"
+fi
+
 ## piped :list templates: a failing manager is a failure, not an empty list ---
 for pair in "apt:dpkg-query" "dnf:dnf" "npm:npm" "pipx:pipx" "zypper:zypper"; do
     backend=${pair%%:*}
