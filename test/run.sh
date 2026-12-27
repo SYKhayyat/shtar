@@ -2640,6 +2640,20 @@ run check
 expect_code "and check agrees" 0
 
 section
+### emit sh removes orphans before the declared statements --------------
+printf '(dir "~/emit-order")\n' > "$cfg/config.lisp"
+run sync
+expect_code "the original dir syncs" 0
+printf '(dir "~/emit-order/child")\n' > "$cfg/config.lisp"
+run emit sh
+expect_code "emit sh writes the reordered script" 0
+printf '%s\n' "$out" > "$home/emit-order.sh"
+sh "$home/emit-order.sh" >/dev/null 2>&1
+code=$?
+expect_code "the emitted script removes the orphan before adding its child" 0
+expect_file "and the child directory is there" "$home/emit-order/child"
+
+section
 ### a failed check skip names the action that was not attempted -------------
 cat > "$cfg/backends/ghost.lisp" <<'LISP'
 (defbackend ghost
