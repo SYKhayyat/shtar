@@ -2667,4 +2667,16 @@ expect_code "the ghost statement is skipped" 0
 expect_in "and names the action that was not attempted" "nosuch-ghost-apply 'x' was not attempted"
 expect_not_in "not the check that did run" "nosuch-ghost-check 'x' was not attempted"
 
+section
+### emit sh refuses a removal the removal guard refuses -----------------------
+cp -r "$root/lib" "$cfg/"
+printf '(include "guard")\n(setf *guard-limit* nil)\n(push "dir ~/keep" *protected*)\n(dir "~/keep")\n' > "$cfg/config.lisp"
+run sync
+expect_code "the protected directory syncs" 0
+printf '(include "guard")\n(setf *guard-limit* nil)\n(push "dir ~/keep" *protected*)\n' > "$cfg/config.lisp"
+run emit sh
+expect_code "emit sh refuses the protected removal" 3
+expect_in   "and names the protected removal" "which *protected* names"
+if [ -d "$home/keep" ]; then ok "and the protected directory is kept"; else bad "and the protected directory is kept"; fi
+
 summary
