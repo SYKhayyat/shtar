@@ -271,7 +271,7 @@ zypper)
     for word in "$@"; do
         if [ "$skip" = 1 ]; then skip=0; continue; fi
         case $word in
-            -t) skip=1 ;;
+            -t|--type) skip=1 ;;
             -*) ;;
             search|install|in|remove|rm) verb=$word ;;
             *) [ -z "$target" ] && target=$word ;;
@@ -283,7 +283,7 @@ zypper)
                 installed "$target" && echo "i | $target | $(version "$target") | x86_64 | @System"
             else
                 for name in $(all); do
-                    echo "i | $name | $(version "$name") | x86_64 | @System"
+                    echo "i | $name | $name summary | package"
                 done
             fi ;;
         install|in) put "$target" ;;
