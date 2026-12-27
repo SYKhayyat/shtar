@@ -2679,4 +2679,28 @@ expect_code "emit sh refuses the protected removal" 3
 expect_in   "and names the protected removal" "which *protected* names"
 if [ -d "$home/keep" ]; then ok "and the protected directory is kept"; else bad "and the protected directory is kept"; fi
 
+section
+### emit sh skips only the statement whose :when signals --------------------
+cat > "$cfg/backends/boom.lisp" <<'LISP'
+(defbackend boom
+  :when (lambda (statement) (declare (ignore statement)) (error "nope"))
+  :check "false"
+  :apply "echo boom >> \"$HOME/ran\"")
+LISP
+printf '(boom "x")\n(mark "after")\n' > "$cfg/config.lisp"
+run emit sh
+expect_code "emit sh writes a script when one :when signals" 0
+expect_in   "and keeps the statement after the signalling :when" "mark after"
+expect_not_in "and leaves the signalling statement out" "boom"
+cat > "$cfg/backends/nofn.lisp" <<'LISP'
+(defbackend nofn
+  :when not-defined-anywhere
+  :check "false"
+  :apply ": > \"$HOME/nofn-ran\"")
+LISP
+printf '(nofn "x")\n(mark "after")\n' > "$cfg/config.lisp"
+run emit sh
+expect_code "emit sh skips a :when naming an undefined function" 0
+expect_not_in "and leaves that statement out" "nofn-ran"
+
 summary

@@ -32,8 +32,14 @@
           (write-one out (cdr pair) orphan table))))))
 
 (defun kept-pairs (group)
-  "GROUP's statements whose :when accepts them."
-  (remove-if-not (lambda (pair) (applicable-p (cdr pair))) (cdr group)))
+  "GROUP's statements whose :when accepts them; one that signals skips itself."
+  (remove-if-not (lambda (pair) (safe-applicable-p (cdr pair))) (cdr group)))
+
+(defun safe-applicable-p (statement)
+  "APPLICABLE-P, with a signalling :when a refusal for that statement alone."
+  (handler-case (applicable-p statement)
+    (sb-sys:interactive-interrupt (condition) (error condition))
+    (shtar-error () nil)))
 
 (defun ordered-groups (statements reverse)
   "STATEMENTS grouped by backend in layers, reversed for removals."
