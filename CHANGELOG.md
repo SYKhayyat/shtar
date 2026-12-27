@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- README's demo tour shows the detail line sync actually prints for the first
+  changed directory: `mkdir -p -- '<dir>'`, with the `--` the `dir` template
+  carries (#126).
 - `emit sexp` writes a backend name that needs symbol quoting as `|...|`, so a
   config-defined backend whose name holds a space, a parenthesis, a bar or a
   backslash reads back as the same verb instead of another function or

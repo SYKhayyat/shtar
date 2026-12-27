@@ -1804,12 +1804,26 @@ fence_demo() {
     out=$(HOME=$home PATH="$home/bin:$PATH" SHTAR_SHIPPED="$root" SHTAR="$SHTAR" \
           SHTAR_DEMO_DIR="$root/demo" sh "$root/demo/run.sh" 2>&1)
     code=$?
+    tour=$out                      # `on' below overwrites the global
     expect_code "the shipped tour runs end to end" 0
     expect_in   "and it made things true" "[chg ]"
     expect_not_in "and nothing failed on the way" "[FAIL]"
     on "$home" check --dir "$root/demo"
     expect_code "what the tour left is converged" 0
     expect_not_in "with nothing missing" "[ -- ]"
+    # The README prints the same tour, so the detail line it shows under the
+    # [chg ] result must be the line the tour prints -- an older template quoted
+    # in the manual is an output a reader can never reproduce (#126).
+    documented=$(sed -n 's/^       \(mkdir -p .*\)$/\1/p' "$root/README.org" | head -1 |
+                 sed "s|/home/shaul|$home|g")
+    printed=$(printf '%s\n' "$tour" | grep -F -- 'mkdir -p ' | head -1 |
+              sed 's/^ *//')
+    if [ -n "$documented" ] && [ "$documented" = "$printed" ]; then
+        ok "the detail line the README shows is the one the tour printed"
+    else
+        bad "the detail line the README shows is the one the tour printed"
+        printf '  README: %s\n  tour:   %s\n' "$documented" "$printed"
+    fi
 }
 
 ## fence_configs -----------------------------------------------------------

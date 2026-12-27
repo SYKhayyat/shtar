@@ -63,7 +63,7 @@ $ shtar check --dir demo
 
 $ shtar sync --dir demo
 [chg ] dir      /home/shaul/shtar-demo/bin  (demo/config.lisp:11)
-       mkdir -p '/home/shaul/shtar-demo/bin'
+       mkdir -p -- '/home/shaul/shtar-demo/bin'
 ...
 5 statements: 1 ok, 4 changed
 
