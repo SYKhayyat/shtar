@@ -2667,4 +2667,67 @@ expect_code "the ghost statement is skipped" 0
 expect_in "and names the action that was not attempted" "nosuch-ghost-apply 'x' was not attempted"
 expect_not_in "not the check that did run" "nosuch-ghost-check 'x' was not attempted"
 
+section
+### emit sh refuses a removal the removal guard refuses -----------------------
+cp -r "$root/lib" "$cfg/"
+printf '(include "guard")\n(setf *guard-limit* nil)\n(push "dir ~/keep" *protected*)\n(dir "~/keep")\n' > "$cfg/config.lisp"
+run sync
+expect_code "the protected directory syncs" 0
+printf '(include "guard")\n(setf *guard-limit* nil)\n(push "dir ~/keep" *protected*)\n' > "$cfg/config.lisp"
+run emit sh
+expect_code "emit sh refuses the protected removal" 3
+expect_in   "and names the protected removal" "which *protected* names"
+if [ -d "$home/keep" ]; then ok "and the protected directory is kept"; else bad "and the protected directory is kept"; fi
+
+section
+### emit sh skips only the statement whose :when signals --------------------
+cat > "$cfg/backends/boom.lisp" <<'LISP'
+(defbackend boom
+  :when (lambda (statement) (declare (ignore statement)) (error "nope"))
+  :check "false"
+  :apply "echo boom >> \"$HOME/ran\"")
+LISP
+printf '(boom "x")\n(mark "after")\n' > "$cfg/config.lisp"
+run emit sh
+expect_code "emit sh writes a script when one :when signals" 0
+expect_in   "and keeps the statement after the signalling :when" "mark after"
+expect_not_in "and leaves the signalling statement out" "boom"
+cat > "$cfg/backends/nofn.lisp" <<'LISP'
+(defbackend nofn
+  :when not-defined-anywhere
+  :check "false"
+  :apply ": > \"$HOME/nofn-ran\"")
+LISP
+printf '(nofn "x")\n(mark "after")\n' > "$cfg/config.lisp"
+run emit sh
+expect_code "emit sh skips a :when naming an undefined function" 0
+expect_not_in "and leaves that statement out" "nofn-ran"
+
+section
+### an interrupted generation rotation keeps the previous record -------------
+state=$home/.local/state/shtar
+printf '(mark "one")\n' > "$cfg/config.lisp"
+run sync
+expect_code "the first change syncs" 0
+printf '(mark "one")\n(mark "two")\n' > "$cfg/config.lisp"
+run sync
+expect_code "the second change syncs" 0
+expect_file_in "the second change keeps the first record as generation 1" "$state/record.sexp.1" '"one"'
+cat > "$cfg/config.lisp" <<'LISP'
+(mark "one")
+(mark "two")
+(mark "three")
+(setf (symbol-function 'shtar.record::rotate-generations)
+      (lambda () (error "interrupted during rotation")))
+LISP
+run sync
+expect_code "the change whose rotation failed still commits its record" 0
+expect_file_in "the committed record has the new statement" "$state/record.sexp" '"three"'
+expect_file_in "the previous record is kept as generation 1, not deleted" "$state/record.sexp.1" '"two"'
+if grep -qF '"three"' "$state/record.sexp.1" 2>/dev/null; then
+    bad "generation 1 does not hold the new record"
+else
+    ok "generation 1 does not hold the new record"
+fi
+
 summary

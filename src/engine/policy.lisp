@@ -38,10 +38,10 @@ the config takes effect on the next run."
           collect (shtar.text:home-fold (format nil "~a~{ ~a~}" (stmt-backend (result-stmt result))
                                                 (mapcar #'arg-string (stmt-args (result-stmt result)))))))
 
-(defun guard (statements prune)
+(defun guard (statements prune &optional (entries (record-entries)))
   "Stop a sync that would remove too much; SHTAR_GUARD=off lets one through."
   (unless (equal (sb-ext:posix-getenv "SHTAR_GUARD") "off")
-    (guard-answer (removal-plan statements prune))))
+    (guard-answer (removal-plan statements prune entries))))
 
 (defun guard-answer (plan)
   (let* ((removals (remove-duplicates (guard-removals plan) :test #'string= :from-end t))

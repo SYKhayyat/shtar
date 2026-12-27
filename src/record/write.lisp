@@ -2,27 +2,38 @@
 
 (defun write-sections (sections &key (keep-history t))
   "Stage the new record and the old copy, commit the record, then rotate."
-  (let* ((path (pathname *record-path*))
+  (let* ((path (pathname *record-path*)) (state (list nil))
          (temporary (temporary-path *record-path*))
          (staged (and keep-history (staged-generation path))))
     (ensure-directories-exist path)
-    (unwind-protect (commit-record path temporary staged sections)
-      (remove-staging temporary staged))))
+    (unwind-protect (sb-sys:without-interrupts
+                      (commit-record path temporary staged sections state))
+      (remove-staging temporary staged (car state)))))
 
 (defun staged-generation (path)
   "The staged copy path for the old record, or NIL when no history is kept."
   (when (and (probe-file path) (plusp *generations*))
     (format nil "~a.staging" (generation-path 1))))
 
-(defun commit-record (path temporary staged sections)
+(defun commit-record (path temporary staged sections state)
   (write-forms temporary sections)
   (when staged (copy-file path staged))
   (rename-file temporary path)
+  (setf (car state) t)
   (when staged (keep-generation staged)))
 
-(defun remove-staging (temporary staged)
-  (dolist (path (list temporary staged))
-    (when path (ignore-errors (delete-file path)))))
+(defun remove-staging (temporary staged committed)
+  (when temporary (ignore-errors (delete-file temporary)))
+  (when staged
+    (if committed
+        (promote-staged staged)
+        (ignore-errors (delete-file staged)))))
+
+(defun promote-staged (staged)
+  "The previous record left staged after a commit; put it at generation 1."
+  (when (probe-file staged)
+    (ignore-errors (delete-file (generation-path 1)))
+    (ignore-errors (rename-file staged (generation-path 1)))))
 
 (defun temporary-path (path)
   (make-pathname :defaults path
