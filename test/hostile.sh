@@ -127,6 +127,9 @@ if grep -qF 'nest deeper' "$tmp/out"; then ok "and the read-time evaluations are
 awk 'BEGIN{s="";for(i=0;i<20000;i++)s=s "#+sbcl ";print s "1"}' > "$tmp/guardchain.lisp"
 invariant "twenty thousand feature guards in a row" 2 "$shtar" check --dir "$cfg" --config "$tmp/guardchain.lisp"
 if grep -qF 'nest deeper' "$tmp/out"; then ok "and the feature guards are counted as reader depth"; else bad "and the feature guards are counted as reader depth"; fi
+awk 'BEGIN{for(i=0;i<501;i++){p=(i%2)?"#-sbcl":"#+sbcl";print p " (progn 1)"}}' > "$tmp/flatguards.lisp"
+invariant "501 flat feature guards are read, not refused as nested" 0 "$shtar" check --dir "$cfg" --config "$tmp/flatguards.lisp"
+if grep -qF 'nest deeper' "$tmp/out"; then bad "and the flat guards are not counted as reader depth"; else ok "and the flat guards are not counted as reader depth"; fi
 awk 'BEGIN{s="";for(i=0;i<600;i++)s=s "(";for(i=0;i<600;i++)s=s ")";printf "(defparameter *bar* (quote |%s|))\n", s}' > "$tmp/bar.lisp"
 invariant "a legal escaped symbol is not refused for parentheses" 0 "$shtar" check --dir "$cfg" --config "$tmp/bar.lisp"
 if grep -qF 'nest deeper' "$tmp/out"; then bad "and its parentheses were not counted"; else ok "and its parentheses were not counted"; fi

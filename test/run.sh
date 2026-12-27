@@ -2425,6 +2425,24 @@ else
 fi
 
 section
+### emit sexp quotes a backend whose name reads like a malformed number -----
+cat > "$cfg/backends/ratio.lisp" <<'LISP'
+(defbackend |1/0| :check "true" :apply "true")
+LISP
+printf '(|1/0| "x")\n' > "$cfg/config.lisp"
+run emit sexp
+expect_code "emit sexp writes a config with a backend named 1/0" 0
+printf '%s\n' "$out" > "$home/ratio.lisp"
+if grep -qF '(|1/0| "x")' "$home/ratio.lisp"; then
+    ok "emit sexp bar-quotes a name the reader would reject"
+else
+    bad "emit sexp bar-quotes a name the reader would reject"; cat "$home/ratio.lisp"
+fi
+run check --config "$home/ratio.lisp"
+expect_code "the emitted 1/0 config reads back" 0
+expect_in   "and names the backend as written" "[ ok ] 1/0"
+
+section
 ### emit sh keeps a newline in a Lisp backend name inside its comment ------
 cat > "$cfg/config.lisp" <<'LISP'
 (defbackend |evil
@@ -2546,6 +2564,26 @@ expect_no_file "no batch command ran for the declined group" "$home/ran"
 expect_in "and the statements are skipped" "2 statements: 2 skipped"
 
 section
+### check asks :when once per statement, batch or not ------------------------
+cat > "$cfg/backends/oncewhen.lisp" <<'LISP'
+(defbackend oncewhen
+  :when (lambda (statement)
+          (declare (ignore statement))
+          (with-open-file (s (concatenate 'string (sb-ext:posix-getenv "HOME") "/when.log")
+                             :direction :output :if-exists :append :if-does-not-exist :create)
+            (write-line "when" s))
+          t)
+  :check "false"
+  :check-many "printf 'alpha\\n'")
+LISP
+printf '(oncewhen "alpha")\n(oncewhen "beta")\n' > "$cfg/config.lisp"
+run check
+expect_code "check with a logging :when exits 1" 1
+expect_in   "the batch answer still reports what is satisfied" "[ ok ] oncewhen  alpha"
+expect_in   "and what is missing" "[ -- ] oncewhen  beta"
+expect_lines "check asks :when once per statement, not once for the batch and once for the probe" "$home/when.log" 2
+
+section
 ### check probes each absent statement once ---------------------------------
 cat > "$cfg/backends/b.lisp" <<'LISP'
 (defbackend b
@@ -2600,6 +2638,20 @@ expect_code "renaming the source syncs" 0
 expect_file "the destination the file declares still exists" "$home/out"
 run check
 expect_code "and check agrees" 0
+
+section
+### emit sh removes orphans before the declared statements --------------
+printf '(dir "~/emit-order")\n' > "$cfg/config.lisp"
+run sync
+expect_code "the original dir syncs" 0
+printf '(dir "~/emit-order/child")\n' > "$cfg/config.lisp"
+run emit sh
+expect_code "emit sh writes the reordered script" 0
+printf '%s\n' "$out" > "$home/emit-order.sh"
+sh "$home/emit-order.sh" >/dev/null 2>&1
+code=$?
+expect_code "the emitted script removes the orphan before adding its child" 0
+expect_file "and the child directory is there" "$home/emit-order/child"
 
 section
 ### a failed check skip names the action that was not attempted -------------
