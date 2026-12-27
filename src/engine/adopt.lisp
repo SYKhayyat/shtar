@@ -13,4 +13,4 @@ The way in: adopt a machine, then delete what you did not want."
 (defun adopt-output (backend present)
   (with-output-to-string (out)
     (dolist (item present)
-      (format out "(~a ~s)~%" (backend-name backend) item))))
+      (format out "(~a ~s)~%" (verb-name (backend-name backend)) item))))

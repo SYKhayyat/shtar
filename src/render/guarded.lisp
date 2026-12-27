@@ -60,7 +60,7 @@ argument can never end the comment line and run as a command."
   "A Lisp backend has no shell form; a missing action fails where sync acts."
   (if (backend-lisp (find-backend (stmt-backend statement)))
       (format out "# backend ~a is a Lisp function: it has no shell form~%"
-              (stmt-backend statement))
+              (comment-text (stmt-backend statement)))
       (write-action-failure out statement label action check)))
 (defun write-env (out)
   "The environment a backend script needs, baked in at emit time."

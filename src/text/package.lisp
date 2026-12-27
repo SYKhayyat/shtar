@@ -7,4 +7,4 @@
   (:use :cl :shtar.conditions)
   (:export #:expand #:arg-string #:sh-quote #:join-args #:lines #:first-line
            #:home-expand #:home-fold #:home #:json-string #:brief #:same-name-p
-           #:literal-namestring))
+           #:literal-namestring #:verb-name))

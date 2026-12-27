@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- `emit sexp` writes a backend name that needs symbol quoting as `|...|`, so a
+  config-defined backend whose name holds a space, a parenthesis, a bar or a
+  backslash reads back as the same verb instead of another function or
+  unreadable text; `adopt` writes its statements the same way.
+- `emit sh` escapes control characters in the comment naming a `:lisp` backend,
+  so a newline in a backend name stays inside the comment and cannot run as a
+  command.
+
 ## 0.3.0 — 2026-12-21
 
 ### Hostile-input hardening

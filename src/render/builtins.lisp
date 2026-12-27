@@ -65,7 +65,7 @@
             (cdr (stmt-site statement))))
   (format out "~a~a~{ ~s~}~a~%"
           (if (stmt-inverted statement) "(absent (" "(")
-          (stmt-backend statement)
+          (verb-name (stmt-backend statement))
           (mapcar #'quote-arg (stmt-args statement))
           (if (stmt-inverted statement) "))" ")")))
 (defun quote-arg (arg)
