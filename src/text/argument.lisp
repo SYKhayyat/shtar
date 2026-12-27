@@ -42,25 +42,45 @@ case, a number is printed. Anything else is a mistake in the config."
                  (setf at (home-fold-hit out base hit))
                  (return (if (string= text (home)) "~" (get-output-stream-string out)))))))
 
+(defparameter *rpm-arch-names*
+  '("x86_64" "noarch" "i686" "i586" "i386" "i486" "aarch64" "armv7hl" "armv7hnl"
+    "armv6hl" "armhfp" "ppc64" "ppc64le" "s390x" "riscv64" "src")
+  "The dnf architectures a name.arch item may end with.")
+
+(defun dot-arch (name)
+  "The index of the dot before a dnf architecture suffix of NAME, or NIL."
+  (let ((dot (position #\. name :from-end t)))
+    (and dot (member (subseq name (1+ dot)) *rpm-arch-names* :test #'string=) dot)))
+
 (defun name-base (name)
   "NAME without its architecture qualifier, if it has one."
-  (let ((colon (position #\: name)))
-    (if colon (subseq name 0 colon) name)))
+  (let ((cut (or (position #\: name) (dot-arch name))))
+    (if cut (subseq name 0 cut) name)))
 
 (defun arch-of (name)
   "The architecture qualifier of NAME, or NIL when NAME is bare."
-  (let ((colon (position #\: name)))
-    (and colon (subseq name (1+ colon)))))
+  (let ((cut (or (position #\: name) (dot-arch name))))
+    (and cut (subseq name (1+ cut)))))
 
 (defparameter *arch-names*
-  '((:x86-64 . "amd64") (:arm64 . "arm64") (:x86 . "i386") (:arm . "armhf")
-    (:ppc64 . "ppc64el") (:riscv64 . "riscv64") (:s390x . "s390x"))
-  "The Debian architecture name for each Lisp machine feature.")
+  '((:x86-64 "amd64" "x86_64") (:arm64 "arm64" "aarch64") (:x86 "i386" "i686")
+    (:arm "armhf" "armv7hl") (:ppc64 "ppc64el" "ppc64le")
+    (:riscv64 "riscv64" "riscv64") (:s390x "s390x" "s390x"))
+  "The Debian and dnf architecture names for each Lisp machine feature.")
 
 (defun native-architecture ()
   "The architecture this machine's own packages carry, or NIL when unknown."
-  (loop for (feature . name) in *arch-names*
-        when (member feature *features*) return name))
+  (second (assoc-if (lambda (feature) (member feature *features*)) *arch-names*)))
+
+(defun native-rpm-architecture ()
+  "The dnf architecture name this machine's own packages carry, or NIL."
+  (third (assoc-if (lambda (feature) (member feature *features*)) *arch-names*)))
+
+(defun native-arch-p (arch)
+  "Is ARCH this machine's own, or the architecture noarch?"
+  (or (string= arch "noarch")
+      (equal arch (native-architecture))
+      (equal arch (native-rpm-architecture))))
 
 (defun same-name-p (declared listed)
   "Does LISTED, an item the machine has, satisfy the declared name DECLARED?
@@ -69,4 +89,4 @@ A bare name covers any architecture; a qualified one only itself and this machin
       (and (string= (name-base declared) (name-base listed))
            (or (null (arch-of declared))
                (and (null (arch-of listed))
-                    (equal (arch-of declared) (native-architecture)))))))
+                    (native-arch-p (arch-of declared)))))))

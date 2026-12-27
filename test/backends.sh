@@ -99,6 +99,112 @@ else
     [ -e "$home/removed.log" ] && sed -n '1,3p' "$home/removed.log"
 fi
 
+## dnf: informational lines before the header are not package names -------
+newcase dnf-info
+shipped dnf
+cat > "$fakebin/dnf" <<'SH'
+#!/bin/sh
+case "${1:-}" in
+    (list)
+        printf '%s\n' 'Updating Subscription Management repositories.' \
+            'Unable to read consumer identity' '' \
+            'This system is not registered with an entitlement server.' \
+            'Installed Packages' \
+            'bash.x86_64 5.1.8-9.el9 @System'
+        exit 0 ;;
+    (remove|erase)
+        shift
+        for word in "$@"; do
+            case $word in
+                (-*) ;;
+                (*) printf '%s\n' "$word" >> "$HOME/removed.log" ;;
+            esac
+        done
+        exit 0 ;;
+    (*) exit 0 ;;
+esac
+SH
+chmod 755 "$fakebin/dnf"
+printf '(dnf "bash")\n' > "$cfg/config.lisp"
+out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" adopt dnf \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && printf '%s' "$out" | grep -qF '(dnf "bash")' \
+   && ! printf '%s' "$out" | grep -qE 'Unable|Installed'; then
+    ok "dnf: informational lines before the header are not adopted as packages"
+else
+    bad "dnf: informational lines before the header are not adopted as packages (exit $code)"
+    printf '%s\n' "$out" | head -6
+fi
+out=$(cd "$home" && PATH="$fakebin:$PATH" SHTAR_GUARD=off "$shtar" sync --prune --no-record \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && [ ! -e "$home/removed.log" ]; then
+    ok "dnf: informational lines before the header are not pruned as packages"
+else
+    bad "dnf: informational lines before the header are not pruned as packages (exit $code)"
+    printf '%s\n' "$out" | head -6
+    [ -e "$home/removed.log" ] && sed -n '1,3p' "$home/removed.log"
+fi
+
+## dnf: a dot-architecture declaration protects the package it qualifies ---
+newcase dnf-dot-arch
+shipped dnf
+native_rpm=$(uname -m)
+case $native_rpm in
+    (x86_64|amd64) native_rpm=x86_64 ;;
+    (aarch64|arm64) native_rpm=aarch64 ;;
+    (i?86) native_rpm=i686 ;;
+    (armv7l|armv6l) native_rpm=armv7hl ;;
+    (ppc64le) native_rpm=ppc64le ;;
+    (riscv64) native_rpm=riscv64 ;;
+    (s390x) native_rpm=s390x ;;
+    (*) native_rpm=noarch ;;
+esac
+foreign_rpm=i686
+[ "$native_rpm" = "$foreign_rpm" ] && foreign_rpm=aarch64
+cat > "$fakebin/dnf" <<'SH'
+#!/bin/sh
+case "${1:-}" in
+    (list)
+        printf 'Installed Packages\nbash.x86_64 5.1.8-9.el9 @System\n'
+        exit 0 ;;
+    (remove|erase)
+        shift
+        for word in "$@"; do
+            case $word in
+                (-*) ;;
+                (*) printf '%s\n' "$word" >> "$HOME/removed.log" ;;
+            esac
+        done
+        exit 0 ;;
+    (*) exit 0 ;;
+esac
+SH
+chmod 755 "$fakebin/dnf"
+printf '(dnf "bash.%s")\n' "$native_rpm" > "$cfg/config.lisp"
+out=$(cd "$home" && PATH="$fakebin:$PATH" SHTAR_GUARD=off "$shtar" sync --prune --no-record \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && [ ! -e "$home/removed.log" ]; then
+    ok "dnf: a dot-architecture declaration protects the package it qualifies"
+else
+    bad "dnf: a dot-architecture declaration protects the package it qualifies (exit $code)"
+    printf '%s\n' "$out" | head -6
+    [ -e "$home/removed.log" ] && sed -n '1,3p' "$home/removed.log"
+fi
+rm -f "$home/removed.log"
+printf '(dnf "bash.%s")\n' "$foreign_rpm" > "$cfg/config.lisp"
+out=$(cd "$home" && PATH="$fakebin:$PATH" SHTAR_GUARD=off "$shtar" sync --prune --no-record \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && grep -qxF 'bash' "$home/removed.log" 2>/dev/null; then
+    ok "dnf: a foreign dot-architecture declaration does not cover the package"
+else
+    bad "dnf: a foreign dot-architecture declaration does not cover the package (exit $code)"
+    printf '%s\n' "$out" | head -6
+fi
+
 ## piped :list templates: a failing manager is a failure, not an empty list ---
 for pair in "apt:dpkg-query" "dnf:dnf" "npm:npm" "pipx:pipx" "zypper:zypper"; do
     backend=${pair%%:*}
@@ -176,6 +282,29 @@ if [ "$code" = 0 ] && printf '%s' "$out" | grep -qF '(npm "typescript")'; then
     ok "npm: a listing printed with a non-zero exit is still adopted"
 else
     bad "npm: a listing printed with a non-zero exit is still adopted (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+
+## npm: a nonzero exit with only the root line is a failed list ----------
+newcase npm-root-exit1
+shipped npm
+cat > "$fakebin/npm" <<'SH'
+#!/bin/sh
+case "${1:-}" in
+    (ls)
+        printf '/usr/lib/node_modules\n'
+        exit 1 ;;
+    (*) exit 1 ;;
+esac
+SH
+chmod 755 "$fakebin/npm"
+out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" adopt npm \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 2 ] && printf '%s' "$out" | grep -qF ':list failed (exit 1)'; then
+    ok "npm: a nonzero exit with only the root line is a reported failure"
+else
+    bad "npm: a nonzero exit with only the root line is a reported failure (exit $code)"
     printf '%s\n' "$out" | head -4
 fi
 
@@ -783,6 +912,45 @@ if [ "$code" = 0 ] && printf '%s' "$out" | grep -qF '[ ok ] zypper'; then
 else
     bad "zypper: a package installed by name (i+) counts as installed (exit $code)"
     printf '%s\n' "$out" | head -4
+fi
+
+## zypper: pattern and product rows are not packages -----------------------
+newcase zypper-pattern
+shipped zypper
+cat > "$fakebin/zypper" <<'SH'
+#!/bin/sh
+case "$*" in
+    (*search*)
+        printf '%s\n' 'S | Name | Summary | Type' '--+------+---------+------' \
+            'i | jq | JSON processor | package' \
+            'i | base | Minimal System | pattern' \
+            'i | openSUSE Leap 15.5 | openSUSE Leap | product' ;;
+    (*remove*|*install*)
+        printf '%s\n' "$*" >> "$HOME/zypper.log" ;;
+    (*) exit 0 ;;
+esac
+SH
+chmod 755 "$fakebin/zypper"
+printf '(zypper "jq")\n' > "$cfg/config.lisp"
+out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" adopt zypper \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && printf '%s' "$out" | grep -qF '(zypper "jq")' \
+   && ! printf '%s' "$out" | grep -qE 'base|openSUSE'; then
+    ok "zypper: pattern and product rows are not adopted as packages"
+else
+    bad "zypper: pattern and product rows are not adopted as packages (exit $code)"
+    printf '%s\n' "$out" | head -6
+fi
+out=$(cd "$home" && PATH="$fakebin:$PATH" SHTAR_GUARD=off "$shtar" sync --prune --no-record \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && [ ! -e "$home/zypper.log" ]; then
+    ok "zypper: pattern and product rows are not pruned as packages"
+else
+    bad "zypper: pattern and product rows are not pruned as packages (exit $code)"
+    printf '%s\n' "$out" | head -6
+    [ -e "$home/zypper.log" ] && sed -n '1,3p' "$home/zypper.log"
 fi
 
 hermetic_check || FAIL=$((FAIL + 1))
