@@ -2425,6 +2425,24 @@ else
 fi
 
 section
+### emit sexp quotes a backend whose name reads like a malformed number -----
+cat > "$cfg/backends/ratio.lisp" <<'LISP'
+(defbackend |1/0| :check "true" :apply "true")
+LISP
+printf '(|1/0| "x")\n' > "$cfg/config.lisp"
+run emit sexp
+expect_code "emit sexp writes a config with a backend named 1/0" 0
+printf '%s\n' "$out" > "$home/ratio.lisp"
+if grep -qF '(|1/0| "x")' "$home/ratio.lisp"; then
+    ok "emit sexp bar-quotes a name the reader would reject"
+else
+    bad "emit sexp bar-quotes a name the reader would reject"; cat "$home/ratio.lisp"
+fi
+run check --config "$home/ratio.lisp"
+expect_code "the emitted 1/0 config reads back" 0
+expect_in   "and names the backend as written" "[ ok ] 1/0"
+
+section
 ### emit sh keeps a newline in a Lisp backend name inside its comment ------
 cat > "$cfg/config.lisp" <<'LISP'
 (defbackend |evil

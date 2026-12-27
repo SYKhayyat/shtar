@@ -30,9 +30,10 @@
        (not (number-token-p text))))
 
 (defun number-token-p (text)
-  "Would a Lisp reader take TEXT for a number rather than a symbol?"
+  "Would a Lisp reader take TEXT for a number, or refuse it as an unreadable token?"
   (let ((*read-eval* nil))
-    (and (ignore-errors (numberp (read-from-string text))) t)))
+    (handler-case (numberp (read-from-string text))
+      (error () t))))
 
 (defun bar-quote (text)
   "TEXT between |...|, with each bar and backslash escaped inside."
