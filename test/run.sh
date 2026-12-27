@@ -2703,4 +2703,31 @@ run emit sh
 expect_code "emit sh skips a :when naming an undefined function" 0
 expect_not_in "and leaves that statement out" "nofn-ran"
 
+section
+### an interrupted generation rotation keeps the previous record -------------
+state=$home/.local/state/shtar
+printf '(mark "one")\n' > "$cfg/config.lisp"
+run sync
+expect_code "the first change syncs" 0
+printf '(mark "one")\n(mark "two")\n' > "$cfg/config.lisp"
+run sync
+expect_code "the second change syncs" 0
+expect_file_in "the second change keeps the first record as generation 1" "$state/record.sexp.1" '"one"'
+cat > "$cfg/config.lisp" <<'LISP'
+(mark "one")
+(mark "two")
+(mark "three")
+(setf (symbol-function 'shtar.record::rotate-generations)
+      (lambda () (error "interrupted during rotation")))
+LISP
+run sync
+expect_code "the change whose rotation failed still commits its record" 0
+expect_file_in "the committed record has the new statement" "$state/record.sexp" '"three"'
+expect_file_in "the previous record is kept as generation 1, not deleted" "$state/record.sexp.1" '"two"'
+if grep -qF '"three"' "$state/record.sexp.1" 2>/dev/null; then
+    bad "generation 1 does not hold the new record"
+else
+    ok "generation 1 does not hold the new record"
+fi
+
 summary
