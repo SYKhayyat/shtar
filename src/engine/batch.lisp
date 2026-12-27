@@ -12,20 +12,24 @@
 none. The T is there even for an empty list, so `nothing is satisfied' and `no
 answer at all' are different facts.")
 
-(defun group-batch (backend pairs)
+(defun group-batch (backend decisions)
   "The group's one-call answer, or NIL when this backend offers none."
-  (let ((args (batch-args (batch-pairs backend pairs))))
+  (let ((args (batch-args decisions)))
     (when args
       (multiple-value-bind (names ok) (fetch-batch backend args)
         (when ok (cons t names))))))
 
 (defun batch-pairs (backend pairs)
-  "The pairs :when says apply; a signalling :when is that statement's failure."
-  (remove-if-not (lambda (pair) (batch-applies-p backend (cdr pair))) pairs))
+  "Each pair with the answer :when gives it; a signalling :when is its condition."
+  (mapcar (lambda (pair) (cons pair (batch-applies-p backend (cdr pair)))) pairs))
 
 (defun batch-applies-p (backend statement)
   (handler-case (applies-p backend statement)
-    (shtar-error () t)))
+    (shtar-error (condition) condition)))
+
+(defun accepted-pairs (decisions)
+  "The entries whose :when answer says apply; its failure answer counts as yes."
+  (remove-if-not #'cdr decisions))
 
 (defun fetch-batch (backend args)
   "Values: the names answered satisfied, and whether the command could answer."
@@ -43,10 +47,10 @@ answer at all' are different facts.")
           ((and (backend-list-complete backend) (stringp (backend-list backend)))
            (expand (backend-list backend) '())))))
 
-(defun batch-args (pairs)
+(defun batch-args (decisions)
   "The arguments one call can answer for, from the statements it can settle."
-  (loop for pair in pairs
-        for argument = (batch-argument (cdr pair))
+  (loop for entry in (accepted-pairs decisions)
+        for argument = (batch-argument (cdr (car entry)))
         when argument collect argument))
 
 (defun batch-argument (statement)

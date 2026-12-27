@@ -2546,6 +2546,26 @@ expect_no_file "no batch command ran for the declined group" "$home/ran"
 expect_in "and the statements are skipped" "2 statements: 2 skipped"
 
 section
+### check asks :when once per statement, batch or not ------------------------
+cat > "$cfg/backends/oncewhen.lisp" <<'LISP'
+(defbackend oncewhen
+  :when (lambda (statement)
+          (declare (ignore statement))
+          (with-open-file (s (concatenate 'string (sb-ext:posix-getenv "HOME") "/when.log")
+                             :direction :output :if-exists :append :if-does-not-exist :create)
+            (write-line "when" s))
+          t)
+  :check "false"
+  :check-many "printf 'alpha\\n'")
+LISP
+printf '(oncewhen "alpha")\n(oncewhen "beta")\n' > "$cfg/config.lisp"
+run check
+expect_code "check with a logging :when exits 1" 1
+expect_in   "the batch answer still reports what is satisfied" "[ ok ] oncewhen  alpha"
+expect_in   "and what is missing" "[ -- ] oncewhen  beta"
+expect_lines "check asks :when once per statement, not once for the batch and once for the probe" "$home/when.log" 2
+
+section
 ### check probes each absent statement once ---------------------------------
 cat > "$cfg/backends/b.lisp" <<'LISP'
 (defbackend b
