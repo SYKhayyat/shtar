@@ -13,7 +13,7 @@ keys|README.org|:list-complete` |:list-completed` |:list-complete: the tool take
 hooks|src/engine/apply.lisp|(run-hooks :statement-ok statement)|(progn statement)|:statement-ok: fires on a shipped kind
 arity|src/text/expand.lisp|(let ((number (parse-integer key)))|(let ((number 1))|file: argument 2 is used
 policies|src/engine/apply.lisp|(let ((attempts (1+ (or (backend-retry backend) 0)))|(let ((attempts 1)|:retry: :retry 3 means four attempts
-record|src/record/entries.lisp|(write-sections (with-section (read-sections) *record-key* entries))|(write-sections (list (list :config *record-key* :entries entries)))|the record holds one section per config
+record|src/record/entries.lisp|(with-section (read-sections) *record-key* entries)|(list (list :config *record-key* :entries entries))|the record holds one section per config
 install|install.sh|cp -R "$tmp/unpack/share/shtar/." "$prefix/share/shtar/"|: no share/ copied|and the installed tool finds all
 lisp|src/run/perform.lisp|(values (and done t) detail)|(values t detail)|:lisp: a clean machine reports it missing
 policies|src/backend/layers.lisp|(backend-after (find-backend name))|nil|:after (yes): the log says who began first
@@ -33,21 +33,21 @@ policies|src/backend/contract.lisp|(when (and after (not (after-names-p after)))
 arity|src/backend/arity.lisp|(when (and arity (> (length args) arity))|(when nil|a surplus argument is refused as a config error
 arity|src/backend/arity.lisp|(if (member :any keys)|(if nil|a {} or {*} template accepts any number of arguments
 lisp|src/run/items.lisp|(fail 'run-error "backend ~s :list signalled: ~a"|(error "backend ~s :list signalled: ~a"|:lisp: a signalling :list fails the run instead of crashing
-kinds-script|src/cli/paths.lisp|(format nil "SHTAR_DIR=~a" (absolute-directory (shtar-directory options)))|(format nil "SHTAR_DIR=~a" (shtar-directory options))|relative dir: and finds its local backend and SHTAR_DIR
+kinds-script|src/cli/paths.lisp|(as-directory (absolute-pathname thing))|(as-directory thing)|relative dir: and finds its local backend and SHTAR_DIR
 policies|src/cli/doctor.lisp|(validate-configuration)|nil|:after: doctor also refuses an unknown name
 record|src/cli/forget.lisp|(error (condition) (row "dead record" (bad-line condition) :bad))|(error () (dead-row-count 0))|doctor reports an unreadable record
-record|src/cli/paths.lisp|(if (probe-file parent)|(if nil|symlinked parent: and says which section it dropped
+record|src/cli/paths.lisp|(if (ignore-errors (probe-file parent))|(if nil|symlinked parent: and says which section it dropped
 record|src/record/lifecycle.lisp|(not (probe-file path))|nil|doctor reports the section whose config is gone
 prune|src/engine/prune.lisp|(handler-case (apply #'append (reverse (layers (backend-names))))|(handler-case nil|an empty file prunes what the backend lists
 prune|src/engine/prune.lisp|(if (backend-parallel backend)|(if nil|an undeclared item is named in a skip line
 kinds-script|src/render/builtins.lisp|(write-env out)|nil|pipe: the script runs clean under a caller's set -e
-verbs|src/cli/user-commands.lisp|(unless (or (string= file "-") (probe-file file))|(unless nil|an unknown word with no config is refused
+verbs|src/cli/user-commands.lisp|(unless (or (string= file "-") (ignore-errors (probe-file file)))|(unless nil|an unknown word with no config is refused
 quoting|src/text/expand.lisp|(if raw value (sh-quote value))|(if raw value value)|FAIL sync with hostile arguments makes exactly what was asked
 quoting|src/render/guarded.lisp|(or (< (char-code char) 32) (= (char-code char) 127))|nil|FAIL the emitted script under sh runs and injects nothing
-hostile|src/engine/phases.lisp|(serious-condition (condition)|(shtar-error (condition)|FAIL a non-error condition escaping a :when is a statement failure
+hostile|src/engine/phases.lisp|(serious-condition (condition)|(shtar-error (condition)|FAIL a non-error condition escaping a :lock is a statement failure
 hostile|src/record/read.lisp|(string-list-p (getf entry :args))|t|FAIL a record entry whose args are not a list is exit 3
 hostile|src/record/lockfile.lisp|(error (condition) (record-refused condition))|(error (condition) (error condition))|FAIL an unwritable record directory is exit 3
-hostile|src/reader/slurp.lisp|(let ((buffer (make-string 4096)))|(let ((buffer (make-string 0)))|FAIL a config path containing run.lisp is not stripped
+hostile|src/reader/slurp.lisp|(loop for n = (read-chunk fd buffer)|(loop for n = 0|FAIL a config path containing run.lisp is not stripped
 hostile|src/backend/keys.lisp|(and (realp timeout) (not (minusp timeout)))|t|FAIL :timeout of the wrong type is a config error
 hostile|src/cli/parse.lisp|(if (equal (first argv) "--") (rest argv) argv)|(remove-if (lambda (w) (search "run.lisp" w)) argv)|FAIL a config path containing run.lisp is not stripped
 hostile|src/cli/repl.lisp|(if more (read-complete more) (drop-open-form))|(if more (read-complete more) (error (quote end-of-file)))|FAIL repl EOF inside a form is clean
