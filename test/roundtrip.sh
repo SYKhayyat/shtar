@@ -41,6 +41,7 @@ cat > "$tmp/cfg/config.lisp" <<'LISP'
 (pipe "with space")
 (pipe (concatenate 'string "uni-é-✓"))
 (pipe 'symbol-pipe)
+(pipe '|~/symbol-tilde|)
 LISP
 
 PASS=0
@@ -62,10 +63,15 @@ if cmp -s "$tmp/first.sh" "$tmp/second.sh"; then
 else
     bad "the shell run of the read-back config is the same run"; diff "$tmp/first.sh" "$tmp/second.sh" | head
 fi
+if grep -qF "$HOME/symbol-tilde" "$tmp/first.sh"; then
+    ok "a quoted symbol argument starting with ~ is home-expanded like a string"
+else
+    bad "a quoted symbol argument starting with ~ is home-expanded like a string"; grep 'symbol-tilde' "$tmp/first.sh"
+fi
 if sh -n "$tmp/first.sh"; then ok "and that shell run is valid shell"; else bad "and that shell run is valid shell"; fi
 
 count=$(grep -c '^(' "$tmp/first.lisp")
-if [ "$count" = "10" ]; then ok "all ten statements are in the config"; else bad "all ten statements are in the config (found $count)"; fi
+if [ "$count" = "11" ]; then ok "all eleven statements are in the config"; else bad "all eleven statements are in the config (found $count)"; fi
 if grep -qF '(pipe "symbol-pipe")' "$tmp/first.lisp"; then
     ok "a quoted symbol argument keeps the case arg-string gives it"
 else
