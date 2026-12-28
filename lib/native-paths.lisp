@@ -11,14 +11,18 @@
 #-win32
 (progn
 
+(defun np-path (arg)
+  "ARG as a literal Lisp namestring: * ? and [ are ordinary characters."
+  (shtar.text:literal-namestring (arg-string arg)))
+
 (defun np-directory-p (arg)
   "Is ARG an existing directory? `test -d', symlinks followed."
-  (let ((probe (probe-file (arg-string arg))))
+  (let ((probe (probe-file (np-path arg))))
     (and probe (null (pathname-name probe)))))
 
 (defun np-directory-namestring (arg)
   "ARG ending in /, so ensure-directories-exist makes ARG itself."
-  (let ((text (arg-string arg)))
+  (let ((text (np-path arg)))
     (if (char= #\/ (char text (1- (length text))))
         text
         (concatenate 'string text "/"))))
@@ -34,16 +38,16 @@
 
 (defun np-same-bytes-p (left right)
   "`cmp -s': byte for byte; a missing file is not equal, and an unreadable one is an error."
-  (let ((a (arg-string left)) (b (arg-string right)))
+  (let ((a (np-path left)) (b (np-path right)))
     (and (probe-file a) (probe-file b)
          (with-open-file (in-a a :element-type '(unsigned-byte 8))
            (with-open-file (in-b b :element-type '(unsigned-byte 8))
              (loop for x = (read-byte in-a nil :eof) for y = (read-byte in-b nil :eof)
                    always (eql x y) while (not (eq x :eof))))))))
 
-(defun np-ensure-directory (path)
-  "Make the directory PATH lives in; a bare name has none."
-  (let ((directory (directory-namestring path)))
+(defun np-ensure-directory (arg)
+  "Make the directory ARG lives in; a bare name has none."
+  (let ((directory (directory-namestring (np-path arg))))
     (unless (string= directory "")
       (ensure-directories-exist directory))))
 
@@ -58,8 +62,8 @@
   "`install -m 0644': the directory, the bytes, the mode."
   (handler-case
       (let ((to (arg-string target)))
-        (np-ensure-directory to)
-        (np-write-bytes (arg-string source) to)
+        (np-ensure-directory target)
+        (np-write-bytes (np-path source) (np-path target))
         (sb-posix:chmod to #o644)
         t)
     (error () nil)))
@@ -73,7 +77,7 @@
   "`rm -f': gone, or never there, is success either way."
   (let ((path (arg-string arg)))
     (or (not (np-present-p path))
-        (handler-case (progn (delete-file path) t)
+        (handler-case (progn (delete-file (np-path arg)) t)
           (error () nil)))))
 
 (defun np-link-target (arg)
@@ -89,8 +93,8 @@
   "`ln -sfn': replace the link, never follow it."
   (handler-case
       (let ((to (arg-string link)))
-        (np-ensure-directory to)
-        (ignore-errors (delete-file to))
+        (np-ensure-directory link)
+        (ignore-errors (delete-file (np-path link)))
         (sb-posix:symlink (arg-string source) to)
         t)
     (error () nil)))
