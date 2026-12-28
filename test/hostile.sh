@@ -294,7 +294,13 @@ printf '(defbackend f :check "false" :apply "false" :on-failure (lambda (s r) (d
 printf '(f "x")\n' > "$cfg/config.lisp"
 invariant "a signalling :on-failure is a statement failure" 1 "$shtar" sync --dir "$cfg"
 if grep -qF 'backend "f": :on-failure function signalled' "$tmp/out"; then ok "and the message names the backend and :on-failure"; else bad "and the message names the backend and :on-failure"; sed -n '1,3p' "$tmp/out"; fi
-printf '(defbackend l :lisp (lambda (action args) (declare (ignore action args)) (error "boom")))\n(l "x")\n' > "$cfg/backends/m.lisp"
+for key in revert list check-many covers; do
+    printf '(defbackend l :lisp (lambda (action args) (declare (ignore action args)) t) :%s "{1}")\n' "$key" > "$cfg/backends/m.lisp"
+    printf '(l "x")\n' > "$cfg/config.lisp"
+    invariant ":lisp with :$key is a config error" 2 "$shtar" check --dir "$cfg"
+done
+if grep -qF 'has both :lisp and commands' "$tmp/out"; then ok "and the message says a backend is one or the other"; else bad "and the message says a backend is one or the other"; sed -n '1,3p' "$tmp/out"; fi
+printf '(defbackend l :lisp (lambda (action args) (declare (ignore action args)) (error "boom")))\n' > "$cfg/backends/m.lisp"
 printf '(l "x")\n' > "$cfg/config.lisp"
 invariant "a signalling :lisp backend is a statement failure" 1 "$shtar" check --dir "$cfg"
 
