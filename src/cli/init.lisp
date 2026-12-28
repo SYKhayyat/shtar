@@ -51,17 +51,25 @@
 (defun write-starter (file)
   "Write FILE whole or not at all: a torn starter is refused as already existing."
   (let* ((file (merge-pathnames file))
-         (temp (make-pathname :defaults file :name "config" :type "tmp")))
+         (temp (fresh-starter-temp file)) (created nil))
     (handler-case
         (progn (ensure-directories-exist file)
-               (write-starter-file temp)
-               (rename-file temp file))
+               (setf created (write-starter-file temp)) (rename-file temp file))
       (error (condition)
-        (ignore-errors (delete-file temp))
+        (when created (ignore-errors (delete-file temp)))
         (fail 'run-error "the config could not be written at ~a: ~a" file condition)))))
+(defun fresh-starter-temp (file)
+  "A name beside FILE that no file has, so a user's config.tmp stays theirs."
+  (loop for temp = (make-pathname :defaults file :type "tmp"
+                                  :name (format nil "config.~8,'0x" (random #x100000000)))
+        unless (probe-file temp) return temp))
 (defun write-starter-file (file)
-  (with-open-file (out file :direction :output :if-exists :supersede :external-format :utf-8)
-    (write-string *starter-config* out)))
+  "Write the starter to FILE, which must not exist; T once this run created it."
+  (let ((out (open file :direction :output :if-exists :error
+                        :if-does-not-exist :create :external-format :utf-8)))
+    (handler-case (progn (write-string *starter-config* out) (close out) t)
+      (error (condition)
+        (ignore-errors (close out)) (ignore-errors (delete-file file)) (error condition)))))
 
 (defun print-next-steps (directory)
   (let* ((literal (as-directory (shtar.text:literal-namestring directory)))

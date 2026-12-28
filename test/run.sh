@@ -2325,6 +2325,12 @@ code=$?
 expect_code "init accepts a relative directory" 0
 expect_file "and writes its config there" "$tmp/relcfg/config.lisp"
 expect_no_file "with no temporary file left" "$tmp/relcfg/config.tmp"
+mkdir -p "$tmp/keep-tmp"
+printf 'the user\047s own data\n' > "$tmp/keep-tmp/config.tmp"
+run init "$tmp/keep-tmp"
+expect_code "init writes a config beside an unrelated config.tmp" 0
+expect_file_in "and leaves the user's config.tmp untouched" "$tmp/keep-tmp/config.tmp" "the user's own data"
+expect_file "and writes the config.lisp" "$tmp/keep-tmp/config.lisp"
 mkdir -p "$home/locked"
 chmod 500 "$home/locked"
 if [ "$(id -u)" = 0 ]; then
