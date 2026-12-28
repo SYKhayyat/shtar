@@ -915,21 +915,27 @@ printf '(mark "tilde")\n' > "$home/tilde-cfg/config.lisp"
 cp "$cfg/backends/mark.lisp" "$home/tilde-backends/mark.lisp"
 printf '(mark "from-lib")\n' > "$home/tilde-lib/tildeish.lisp"
 printf '(include "tildeish")\n' > "$home/tilde-include/config.lisp"
+# shellcheck disable=SC2088  # the literal ~ is what shtar must expand
 run check --dir "~/tilde-cfg" --backend-dir "$cfg/backends"
 expect_code "--dir with a leading ~ names the home directory" 1
 expect_in   "and reads the config there" "tilde"
+# shellcheck disable=SC2088  # the literal ~ is what shtar must expand
 run check --dir "$home/tilde-cfg" --backend-dir "~/tilde-backends"
 expect_code "--backend-dir with a leading ~ names the home directory" 1
 expect_in   "and loads the backend there" "tilde"
+# shellcheck disable=SC2088  # the literal ~ is what shtar must expand
 run check --config "~/tilde-cfg/config.lisp" --backend-dir "$cfg/backends"
 expect_code "--config with a leading ~ names the home directory" 1
 expect_in   "and reads the config file there" "tilde"
+# shellcheck disable=SC2088  # the literal ~ is what shtar must expand
 run check --dir "$home/tilde-include" --backend-dir "$cfg/backends" --lib-dir "~/tilde-lib"
 expect_code "--lib-dir with a leading ~ finds the module in home" 1
 expect_in   "and reads the included statement" "from-lib"
+# shellcheck disable=SC2088  # the literal ~ is what shtar must expand
 run sync --dir "$home/tilde-cfg" --backend-dir "$cfg/backends" --record "~/tilde-record.sexp"
 expect_code "sync with a leading ~ in --record succeeds" 0
 expect_file "and writes the record under home" "$home/tilde-record.sexp"
+# shellcheck disable=SC2088  # the literal ~ is what shtar must expand
 out=$(cd "$tmp" && HOME="$home" "$SHTAR" init "~/tilde-init" 2>&1); code=$?
 expect_code "init with a leading ~ names the home directory" 0
 expect_file "and writes the config under home" "$home/tilde-init/config.lisp"
