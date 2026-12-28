@@ -385,6 +385,36 @@ invariant "a --backend-dir holding a wildcard is loaded literally" 1 \
     "$shtar" check --config "$tmp/wildb-config.lisp" --backend-dir "$wildb"
 expect_in "$tmp/out" "from-wild-backend" "and the backend in that directory is loaded"
 
+# ---- a final component with a dot is one name, not a name and a type ------
+dottedcfg="$tmp/cfg.d"
+mkdir -p "$dottedcfg"
+printf '(defun where () (format nil "~a" (sb-ext:posix-getenv "SHTAR_DIR")))\n(dir "~/dotted-config-dir")\n' \
+    > "$dottedcfg/config.lisp"
+invariant "a --dir with a dotted final component is read literally" 1 "$shtar" check --dir "$dottedcfg"
+expect_in "$tmp/out" "dotted-config-dir" "and the config in that directory is read"
+"$shtar" where --dir "$dottedcfg" > "$tmp/out" 2>&1
+expect_in "$tmp/out" "$dottedcfg" "and SHTAR_DIR keeps the dotted directory"
+
+dottedlib="$tmp/l.ib"
+mkdir -p "$dottedlib"
+printf '(dir "~/from-dotted-lib")\n' > "$dottedlib/ext.mod.lisp"
+printf '(include "ext.mod")\n' > "$dottedcfg/include.lisp"
+invariant "a --lib-dir with a dotted final component is searched literally" 1 \
+    "$shtar" check --config "$dottedcfg/include.lisp" --lib-dir "$dottedlib"
+expect_in "$tmp/out" "from-dotted-lib" "and the module in that directory is found"
+
+dottedb="$tmp/back.ends"
+mkdir -p "$dottedb"
+cp "$root/backends/dir.lisp" "$dottedb/"
+printf '(dir "~/from-dotted-backend")\n' > "$tmp/dottedb-config.lisp"
+invariant "a --backend-dir with a dotted final component is loaded literally" 1 \
+    "$shtar" check --config "$tmp/dottedb-config.lisp" --backend-dir "$dottedb"
+expect_in "$tmp/out" "from-dotted-backend" "and the backend in that directory is loaded"
+
+dottedinit="$tmp/ini.t"
+invariant "init into a directory with a dotted final component" 0 "$shtar" init "$dottedinit"
+if [ -f "$dottedinit/config.lisp" ]; then ok "and the config lands at the dotted directory"; else bad "and the config lands at the dotted directory"; fi
+
 use_home wildrecord
 wildrec="$tmp/record*one.sexp"
 printf '(dir "~/wild-record-dir")\n' > "$tmp/wildrec-config.lisp"
