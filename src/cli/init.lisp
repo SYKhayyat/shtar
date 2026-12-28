@@ -44,7 +44,6 @@
          (file (starter-file directory)))
     (when (probe-file file)
       (fail 'config-error "~a already exists; shtar init will not overwrite it" file))
-    (ensure-directories-exist file)
     (write-starter file)
     (print-next-steps directory)
     0))
@@ -54,7 +53,8 @@
   (let* ((file (merge-pathnames file))
          (temp (make-pathname :defaults file :name "config" :type "tmp")))
     (handler-case
-        (progn (write-starter-file temp)
+        (progn (ensure-directories-exist file)
+               (write-starter-file temp)
                (rename-file temp file))
       (error (condition)
         (ignore-errors (delete-file temp))

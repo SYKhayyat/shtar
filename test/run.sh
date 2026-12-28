@@ -2336,6 +2336,12 @@ else
     expect_no_file "and no temporary file behind" "$home/locked/config.tmp"
 fi
 chmod 700 "$home/locked"
+mkdir -p "$tmp/notdir"
+printf 'a file, not a directory\n' > "$tmp/notdir/blocker"
+run init "$tmp/notdir/blocker/config"
+expect_code "init under a parent that is a file exits 3" 3
+expect_in   "and names the path it could not create" "blocker"
+expect_no_file "and writes no config through the file" "$tmp/notdir/blocker/config/config.lisp"
 
 section
 ### the repl survives a form the reader refuses ---------------------------
