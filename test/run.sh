@@ -1622,6 +1622,10 @@ run sync
 expect_code "a :before-sync string stops the sync" 3
 expect_in   "and the string says why" "1 statement planned, 1 missing"
 expect_no_file "nothing was installed" "$home/marks/planned"
+run emit sh
+expect_code "emit sh stops when the :before-sync hook stops sync" 3
+expect_in   "and emit says why" "1 statement planned, 1 missing"
+expect_not_in "and writes no script" "#!/bin/sh"
 
 section
 ### lib/: include finds modules; the guard stops a sync that removes too much
@@ -2315,6 +2319,32 @@ printf '%s\n' "$out" > "$home/uncertain-absent.sh"
 sh "$home/uncertain-absent.sh" >/dev/null 2>&1
 code=$?
 expect_code "the emitted absent script fails when the check program cannot run" 1
+
+section
+### emit sh fails a missing check when the action's program is unguessable --
+cat > "$cfg/backends/grouped.lisp" <<'LISP'
+(defbackend grouped
+  :check  "no-such-check {1}"
+  :apply  "\"mkdir\" -p \"$HOME/g\" && : > \"$HOME/g\"/{1}"
+  :revert "\"rm\" -f \"$HOME/g\"/{1}")
+LISP
+printf '(grouped "x")\n' > "$cfg/config.lisp"
+run sync --no-record
+expect_code "sync fails when the check program is missing and the action program is unguessable" 1
+expect_no_file "and sync does not run the action" "$home/g/x"
+run emit sh
+expect_code "emit sh writes the grouped script" 0
+printf '%s\n' "$out" > "$home/grouped.sh"
+sh "$home/grouped.sh" >/dev/null 2>&1
+code=$?
+expect_code "the emitted script fails when the check program is missing and the action program is unguessable" 1
+expect_no_file "and it does not run the action either" "$home/g/x"
+printf '(absent (grouped "x"))\n' > "$cfg/config.lisp"
+run emit sh
+printf '%s\n' "$out" > "$home/grouped-absent.sh"
+sh "$home/grouped-absent.sh" >/dev/null 2>&1
+code=$?
+expect_code "the emitted absent script fails when the check program is missing and the revert program is unguessable" 1
 
 section
 ### emit sh only fails a missing action where sync would need it ------------

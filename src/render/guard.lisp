@@ -6,12 +6,14 @@
          (format nil "command -v ~a >/dev/null 2>&1 || command -v ~a >/dev/null 2>&1"
                  (sh-quote a) (sh-quote b)))))
 (defun missing-check-test (check command)
-  "A test true when CHECK's program is gone and COMMAND's is here."
+  "A test true when CHECK's program is gone and COMMAND's is not known to be gone."
   (let ((a (shtar.presence:program-of check))
         (b (shtar.presence:program-of command)))
-    (and a b
-         (format nil "! command -v ~a >/dev/null 2>&1 && command -v ~a >/dev/null 2>&1"
-                 (sh-quote a) (sh-quote b)))))
+    (and a
+         (if b
+             (format nil "! command -v ~a >/dev/null 2>&1 && command -v ~a >/dev/null 2>&1"
+                     (sh-quote a) (sh-quote b))
+             (format nil "! command -v ~a >/dev/null 2>&1" (sh-quote a))))))
 (defun checked-guard (statement label action check command)
   "The gate and the check/action guard as one shell line."
   (let ((gate (absent-gate check command))
