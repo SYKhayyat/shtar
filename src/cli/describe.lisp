@@ -23,7 +23,10 @@
 
 (defun user-function (name)
   (let ((symbol (find-symbol (string-upcase name) :shtar-user)))
-    (and symbol (fboundp symbol) symbol)))
+    (and symbol (fboundp symbol)
+         (or (eq (symbol-package symbol) (find-package :shtar-user))
+             (member symbol shtar-user:*provided*))
+         symbol)))
 
 (defun verb-text (verb)
   (format nil "~a~%~a~%~%~a~%" (verb-left verb) (verb-summary verb)

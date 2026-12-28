@@ -38,12 +38,14 @@ option is the verb; the rest are its arguments."
   "The words after the verb, or every word when a flag named the verb."
   (if (flag-verb options) words (rest words)))
 (defun scan (arguments options words)
-  "Values: the options found and the words left, in order."
-  (if (null arguments)
-      (values options (nreverse words))
-      (multiple-value-bind (option new-options rest)
-          (read-option (first arguments) (rest arguments) options)
-        (scan rest new-options (if option words (cons (first arguments) words))))))
+  "Values: the options found and the words left, in order. A -- word ends
+option scanning: every later word is for the verb, whatever it begins with."
+  (cond ((null arguments) (values options (nreverse words)))
+        ((string= (first arguments) "--")
+         (values options (append (nreverse words) (rest arguments))))
+        (t (multiple-value-bind (option new-options rest)
+               (read-option (first arguments) (rest arguments) options)
+             (scan rest new-options (if option words (cons (first arguments) words)))))))
 (defun read-option (argument arguments options)
   "Values: whether ARGUMENT was an option, the updated OPTIONS, and the words left."
   (let ((value-option (assoc argument *value-options* :test #'string=)))

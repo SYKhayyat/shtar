@@ -99,7 +99,9 @@ jobs:
         sbcl --noinform --non-interactive --load run-image.lisp
         ./shtar-core --end-runtime-options --version
     - name: Windows runtime smoke
-      run: sh test/windows-smoke.sh
+      run: |
+        export PATH="/c/Program Files/Steel Bank Common Lisp:$PATH"
+        sh test/windows-smoke.sh
     - uses: actions/upload-artifact@v7
       with:
         name: shtar-Windows-X64

@@ -545,6 +545,21 @@ expect_code "adopt of an empty listable backend exits 0" 0
 if [ -z "$out" ]; then ok "and prints nothing"; else bad "adopt printed something for an empty machine"; fi
 
 section
+### adopt a backend the config defines with defbackend --------------------
+
+cat > "$cfg/config.lisp" <<'LISP'
+(defbackend pool
+  :list  "printf '%s\\n' alpha beta"
+  :check "test -d {1}"
+  :apply "mkdir -p -- {1}"
+  :revert "rmdir -- {1}")
+(pool "alpha")
+LISP
+run adopt pool
+expect_code "adopt finds a backend the config defines with defbackend" 0
+expect_in   "and prints what it lists" '(pool "alpha")'
+
+section
 ### adopt pipe, the shipped :run backend ----------------------------------
 
 run adopt pipe
@@ -849,6 +864,10 @@ expect_in   "describe explains a verb" "Probe every statement"
 run describe nosuchname
 expect_code "an unknown name is refused" 2
 expect_in   "and the refusal says where to look" "shtar commands"
+run describe car
+expect_code "an inherited CL symbol is not a function the config defines" 2
+expect_in   "and describe calls it unknown" "no name car"
+expect_not_in "and never says it was defined in the config" "defined in the config"
 
 run doctor
 expect_code "doctor runs" 0
@@ -890,6 +909,37 @@ mv "$tmp/starter-dash/config.new" "$tmp/starter-dash/config.lisp"
 out=$(cd "$tmp/dash-run" && HOME="$home" "$SHTAR" sync --dir "$tmp/starter-dash" --no-record 2>&1); code=$?
 expect_code "the starter backend removes a path that starts with a dash" 0
 expect_no_file "and the dash-named file is gone" "$tmp/dash-run/-y"
+
+mkdir -p "$home/tilde-cfg" "$home/tilde-backends" "$home/tilde-lib" "$home/tilde-include"
+printf '(mark "tilde")\n' > "$home/tilde-cfg/config.lisp"
+cp "$cfg/backends/mark.lisp" "$home/tilde-backends/mark.lisp"
+printf '(mark "from-lib")\n' > "$home/tilde-lib/tildeish.lisp"
+printf '(include "tildeish")\n' > "$home/tilde-include/config.lisp"
+# shellcheck disable=SC2088  # the literal ~ is what shtar must expand
+run check --dir "~/tilde-cfg" --backend-dir "$cfg/backends"
+expect_code "--dir with a leading ~ names the home directory" 1
+expect_in   "and reads the config there" "tilde"
+# shellcheck disable=SC2088  # the literal ~ is what shtar must expand
+run check --dir "$home/tilde-cfg" --backend-dir "~/tilde-backends"
+expect_code "--backend-dir with a leading ~ names the home directory" 1
+expect_in   "and loads the backend there" "tilde"
+# shellcheck disable=SC2088  # the literal ~ is what shtar must expand
+run check --config "~/tilde-cfg/config.lisp" --backend-dir "$cfg/backends"
+expect_code "--config with a leading ~ names the home directory" 1
+expect_in   "and reads the config file there" "tilde"
+# shellcheck disable=SC2088  # the literal ~ is what shtar must expand
+run check --dir "$home/tilde-include" --backend-dir "$cfg/backends" --lib-dir "~/tilde-lib"
+expect_code "--lib-dir with a leading ~ finds the module in home" 1
+expect_in   "and reads the included statement" "from-lib"
+# shellcheck disable=SC2088  # the literal ~ is what shtar must expand
+run sync --dir "$home/tilde-cfg" --backend-dir "$cfg/backends" --record "~/tilde-record.sexp"
+expect_code "sync with a leading ~ in --record succeeds" 0
+expect_file "and writes the record under home" "$home/tilde-record.sexp"
+# shellcheck disable=SC2088  # the literal ~ is what shtar must expand
+out=$(cd "$tmp" && HOME="$home" "$SHTAR" init "~/tilde-init" 2>&1); code=$?
+expect_code "init with a leading ~ names the home directory" 0
+expect_file "and writes the config under home" "$home/tilde-init/config.lisp"
+expect_in   "and prints the expanded directory" "$home/tilde-init"
 
 run completion bash
 expect_in "completion writes a bash function" "complete -F _shtar shtar"
@@ -958,6 +1008,9 @@ cat > "$cfg/config.lisp" <<'LISP'
     (format nil "~a ok / ~a missing"
             (count :ok results :key #'result-state)
             (count :missing results :key #'result-state))))
+
+(defun deploy (target &rest flags)
+  (format nil "~a: ~{~a~^, ~}" target flags))
 LISP
 
 run report-paths
@@ -968,6 +1021,12 @@ expect_in   "and it is given the rest of the command line" "verbs: mark"
 run report-paths "a--b"
 expect_code "a word with -- in the middle is an argument, not an option" 0
 expect_in   "and is passed through as written" "a--b: mark"
+run deploy prod --force
+expect_code "a --word without -- is still refused as an unknown option" 2
+expect_in   "and the refusal names it" "--force"
+run deploy -- prod --force
+expect_code "a -- word ends option scanning" 0
+expect_in   "and the words after it are positional" "prod: --force"
 run no-such-function
 expect_code "a word that is neither a verb nor a function is refused" 2
 expect_in   "and says which" "defines no function by that name"
@@ -2306,6 +2365,12 @@ code=$?
 expect_code "init accepts a relative directory" 0
 expect_file "and writes its config there" "$tmp/relcfg/config.lisp"
 expect_no_file "with no temporary file left" "$tmp/relcfg/config.tmp"
+mkdir -p "$tmp/keep-tmp"
+printf 'the user\047s own data\n' > "$tmp/keep-tmp/config.tmp"
+run init "$tmp/keep-tmp"
+expect_code "init writes a config beside an unrelated config.tmp" 0
+expect_file_in "and leaves the user's config.tmp untouched" "$tmp/keep-tmp/config.tmp" "the user's own data"
+expect_file "and writes the config.lisp" "$tmp/keep-tmp/config.lisp"
 mkdir -p "$home/locked"
 chmod 500 "$home/locked"
 if [ "$(id -u)" = 0 ]; then
@@ -2317,6 +2382,12 @@ else
     expect_no_file "and no temporary file behind" "$home/locked/config.tmp"
 fi
 chmod 700 "$home/locked"
+mkdir -p "$tmp/notdir"
+printf 'a file, not a directory\n' > "$tmp/notdir/blocker"
+run init "$tmp/notdir/blocker/config"
+expect_code "init under a parent that is a file exits 3" 3
+expect_in   "and names the path it could not create" "blocker"
+expect_no_file "and writes no config through the file" "$tmp/notdir/blocker/config/config.lisp"
 
 section
 ### the repl survives a form the reader refuses ---------------------------

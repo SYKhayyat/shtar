@@ -18,7 +18,9 @@
   "Print statements that would declare what BACKEND already provides."
   (let ((name (or (first (getf options :positional))
                   (fail 'config-error "adopt needs a backend name"))))
-    (load-backends (backend-directory options))
+    (ignore-errors (load-backends (backend-directory options)))
+    (handler-case (progn (clear-statements) (read-and-eval-file (config-file options)))
+      (error () nil))
     (princ (adopt name))
     0))
 

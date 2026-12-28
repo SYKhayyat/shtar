@@ -16,6 +16,7 @@ usage: shtar [VERB] [options]
                      Windows a semicolon); later ones shadow earlier
                      (default <dir>/backends)
   --lib-dir PATH     where (include \"name\") looks after the file's own directory
+  --                 end the options: every later word is an argument, not an option
   --prune            sync only: remove everything a :list backend has and the file
                      does not declare -- including what shtar never installed
   --record PATH      where shtar remembers what it installed ($XDG_STATE_HOME/
