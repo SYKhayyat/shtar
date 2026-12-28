@@ -397,17 +397,16 @@ expect_in "$tmp/out" "from-wild-backend" "and the backend in that directory is l
 # ---- a final component with a dot is one name, not a name and a type ------
 dottedcfg="$tmp/cfg.d"
 mkdir -p "$dottedcfg"
-printf '(defun where () (format nil "~a" (sb-ext:posix-getenv "SHTAR_DIR")))\n(dir "~/dotted-config-dir")\n' \
-    > "$dottedcfg/config.lisp"
+printf '(defbackend envprobe :check "printf %%%%s \\"$SHTAR_DIR\\" > \\"%s\\"" :apply "true" :revert "true")\n(envprobe "x")\n(dir "~/dotted-config-dir")\n' \
+    "$tmp/seen-shtar-dir" > "$dottedcfg/config.lisp"
 invariant "a --dir with a dotted final component is read literally" 1 "$shtar" check --dir "$dottedcfg"
 expect_in "$tmp/out" "dotted-config-dir" "and the config in that directory is read"
-"$shtar" where --dir "$dottedcfg" > "$tmp/out" 2>&1
-expect_in "$tmp/out" "$dottedcfg" "and SHTAR_DIR keeps the dotted directory"
+expect_in "$tmp/seen-shtar-dir" "$dottedcfg" "and SHTAR_DIR keeps the dotted directory"
 
 dottedlib="$tmp/l.ib"
 mkdir -p "$dottedlib"
-printf '(dir "~/from-dotted-lib")\n' > "$dottedlib/ext.mod.lisp"
-printf '(include "ext.mod")\n' > "$dottedcfg/include.lisp"
+printf '(dir "~/from-dotted-lib")\n' > "$dottedlib/extmod.lisp"
+printf '(include "extmod")\n' > "$dottedcfg/include.lisp"
 invariant "a --lib-dir with a dotted final component is searched literally" 1 \
     "$shtar" check --config "$dottedcfg/include.lisp" --lib-dir "$dottedlib"
 expect_in "$tmp/out" "from-dotted-lib" "and the module in that directory is found"
