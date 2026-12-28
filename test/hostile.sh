@@ -397,7 +397,7 @@ expect_in "$tmp/out" "from-wild-backend" "and the backend in that directory is l
 # ---- a final component with a dot is one name, not a name and a type ------
 dottedcfg="$tmp/cfg.d"
 mkdir -p "$dottedcfg"
-printf '(defbackend envprobe :check "printf %%%%s \\"$SHTAR_DIR\\" > \\"%s\\"" :apply "true" :revert "true")\n(envprobe "x")\n(dir "~/dotted-config-dir")\n' \
+printf '(defbackend envprobe :check "printf %%s \\"$SHTAR_DIR\\" > \\"%s\\"" :apply "true" :revert "true")\n(envprobe "x")\n(dir "~/dotted-config-dir")\n' \
     "$tmp/seen-shtar-dir" > "$dottedcfg/config.lisp"
 invariant "a --dir with a dotted final component is read literally" 1 "$shtar" check --dir "$dottedcfg"
 expect_in "$tmp/out" "dotted-config-dir" "and the config in that directory is read"
