@@ -1016,8 +1016,8 @@ run report-paths "a--b"
 expect_code "a word with -- in the middle is an argument, not an option" 0
 expect_in   "and is passed through as written" "a--b: mark"
 run deploy prod --force
-expect_code "a --word after a config function's arguments reaches it" 0
-expect_in   "and is passed through as written" "prod: --force"
+expect_code "a --word without -- is still refused as an unknown option" 2
+expect_in   "and the refusal names it" "--force"
 run deploy -- prod --force
 expect_code "a -- word ends option scanning" 0
 expect_in   "and the words after it are positional" "prod: --force"
