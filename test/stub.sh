@@ -280,7 +280,7 @@ zypper)
     case $verb in
         search)
             if [ -n "$target" ]; then
-                installed "$target" && echo "i | $target | $(version "$target") | x86_64 | @System"
+                installed "$target" && echo "i | $target | $target summary | package"
             else
                 for name in $(all); do
                     echo "i | $name | $name summary | package"
