@@ -977,6 +977,9 @@ cat > "$cfg/config.lisp" <<'LISP'
     (format nil "~a ok / ~a missing"
             (count :ok results :key #'result-state)
             (count :missing results :key #'result-state))))
+
+(defun deploy (target &rest flags)
+  (format nil "~a: ~{~a~^, ~}" target flags))
 LISP
 
 run report-paths
@@ -987,6 +990,12 @@ expect_in   "and it is given the rest of the command line" "verbs: mark"
 run report-paths "a--b"
 expect_code "a word with -- in the middle is an argument, not an option" 0
 expect_in   "and is passed through as written" "a--b: mark"
+run deploy prod --force
+expect_code "a --word after a config function's arguments reaches it" 0
+expect_in   "and is passed through as written" "prod: --force"
+run deploy -- prod --force
+expect_code "a -- word ends option scanning" 0
+expect_in   "and the words after it are positional" "prod: --force"
 run no-such-function
 expect_code "a word that is neither a verb nor a function is refused" 2
 expect_in   "and says which" "defines no function by that name"
