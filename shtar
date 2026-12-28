@@ -1,5 +1,9 @@
 #!/bin/sh
 # shtar -- development wrapper. The released form is `make image' -> ./shtar-core.
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
+shipped=$here
+if command -v cygpath >/dev/null 2>&1; then shipped=$(cygpath -m "$here"); fi
+SHTAR_SHIPPED=$shipped
+export SHTAR_SHIPPED
 exec sbcl --noinform --non-interactive --disable-debugger \
           --load "$here/run.lisp" -- "$@"

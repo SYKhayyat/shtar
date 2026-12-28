@@ -36,6 +36,16 @@ run() { # run LABEL WANT_CODE ARGS...
 version=$(shtar version 2>/dev/null)
 if [ "$version" = "shtar 0.3.0" ]; then ok "version on Windows"; else bad "version on Windows (got '$version')"; fi
 
+wrapper_home=$win_tmp/wrapper-home
+mkdir -p "$wrapper_home"
+out=$(cd "$root" && unset SHTAR_SHIPPED && HOME="$wrapper_home" "$root/shtar" backends 2>&1); code=$?
+if [ "$code" = 0 ] && printf '%s\n' "$out" | grep -qx "dir"; then
+    ok "the dev wrapper finds the checkout's shipped backends on Windows"
+else
+    bad "the dev wrapper finds the checkout's shipped backends on Windows (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+
 cat > "$cfg/backends/mark.lisp" <<'LISP'
 (defbackend mark
   :check  "test -f \"$HOME/marks/\"{1}"
