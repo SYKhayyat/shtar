@@ -5,7 +5,7 @@ compiled here, once; a symbol stays late-bound so redefining it still works."
   (let ((form (normalize-function designator)))
     (cond ((null form) nil)
           ((functionp form) form)
-          ((and (symbolp form) (fboundp form)) (symbol-function form))
+          ((and (symbolp form) (fboundp form)) form)
           (t (fail 'backend-error
                    "backend ~s :lisp names ~s, and the config defines no such function"
                    (string-downcase (string name)) designator)))))
