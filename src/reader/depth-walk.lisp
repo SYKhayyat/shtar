@@ -21,8 +21,8 @@
   "Settle the reader-conditionals whose guarded datum just ended."
   (loop while (ds-frames s)
         for frame = (car (ds-frames s))
-        do (cond ((eq frame :feature)
-                  (setf (car (ds-frames s)) :guarded) (return))
+        do (cond ((eq frame :feature) (setf (car (ds-frames s)) :guarded) (return))
+                 ((eq frame :discard) (pop (ds-frames s)) (return))
                  ((eq frame :guarded)
                   (pop (ds-frames s)) (decf (ds-guard s)))
                  (t (return)))))
@@ -37,7 +37,7 @@
   (loop while (ds-frames s)
         for frame = (pop (ds-frames s))
         do (cond ((eq frame :list) (return))
-                 (t (decf (ds-guard s))))))
+                 ((not (eq frame :discard)) (decf (ds-guard s))))))
 
 (defun depth-push-guard (s i)
   "Count a #+/#- conditional prefix, which guards the datum that follows."
@@ -49,7 +49,7 @@
   (cond ((depth-two-char-p text i #\# #\\) (ds-note s) (setf (ds-i s) (min (+ i 3) n))
          (ds-finish-datum s))
         ((depth-two-char-p text i #\# #\;) (incf (ds-pending s)) (ds-raise s)
-         (setf (ds-i s) (+ i 2)))
+         (push :discard (ds-frames s)) (setf (ds-i s) (+ i 2)))
         ((or (depth-two-char-p text i #\# #\+) (depth-two-char-p text i #\# #\-))
          (depth-push-guard s i))
         (t (incf (ds-pending s)) (ds-raise s)
