@@ -276,6 +276,9 @@ printf '(defbackend m :check)\n' > "$cfg/backends/m.lisp"
 invariant "a defbackend key with no value is a config error" 2 "$shtar" check --dir "$cfg"
 printf '(defbackend m :aply "true" :check "true")\n' > "$cfg/backends/m.lisp"
 invariant "an unknown defbackend key is a config error" 2 "$shtar" check --dir "$cfg"
+printf '(defbackend m :check "false" :apply "true" :apply "false")\n' > "$cfg/backends/m.lisp"
+invariant "a repeated defbackend key is a config error" 2 "$shtar" check --dir "$cfg"
+if grep -qF 'names the key :apply twice' "$tmp/out"; then ok "and the error names the repeated key"; else bad "and the error names the repeated key"; sed -n '1,3p' "$tmp/out"; fi
 printf '(defbackend w :check "false" :apply "true" :when (lambda (s) (declare (ignore s)) (error "kaboom")))\n(w "x")\n' > "$cfg/backends/m.lisp"
 printf '(w "x")\n' > "$cfg/config.lisp"
 invariant "a signalling :when is a statement failure" 1 "$shtar" check --dir "$cfg"
@@ -291,7 +294,13 @@ printf '(defbackend f :check "false" :apply "false" :on-failure (lambda (s r) (d
 printf '(f "x")\n' > "$cfg/config.lisp"
 invariant "a signalling :on-failure is a statement failure" 1 "$shtar" sync --dir "$cfg"
 if grep -qF 'backend "f": :on-failure function signalled' "$tmp/out"; then ok "and the message names the backend and :on-failure"; else bad "and the message names the backend and :on-failure"; sed -n '1,3p' "$tmp/out"; fi
-printf '(defbackend l :lisp (lambda (action args) (declare (ignore action args)) (error "boom")))\n(l "x")\n' > "$cfg/backends/m.lisp"
+for key in revert list check-many covers; do
+    printf '(defbackend l :lisp (lambda (action args) (declare (ignore action args)) t) :%s "{1}")\n' "$key" > "$cfg/backends/m.lisp"
+    printf '(l "x")\n' > "$cfg/config.lisp"
+    invariant ":lisp with :$key is a config error" 2 "$shtar" check --dir "$cfg"
+done
+if grep -qF 'has both :lisp and commands' "$tmp/out"; then ok "and the message says a backend is one or the other"; else bad "and the message says a backend is one or the other"; sed -n '1,3p' "$tmp/out"; fi
+printf '(defbackend l :lisp (lambda (action args) (declare (ignore action args)) (error "boom")))\n' > "$cfg/backends/m.lisp"
 printf '(l "x")\n' > "$cfg/config.lisp"
 invariant "a signalling :lisp backend is a statement failure" 1 "$shtar" check --dir "$cfg"
 
@@ -384,6 +393,35 @@ printf '(dir "~/from-wild-backend")\n' > "$tmp/wildb-config.lisp"
 invariant "a --backend-dir holding a wildcard is loaded literally" 1 \
     "$shtar" check --config "$tmp/wildb-config.lisp" --backend-dir "$wildb"
 expect_in "$tmp/out" "from-wild-backend" "and the backend in that directory is loaded"
+
+# ---- a final component with a dot is one name, not a name and a type ------
+dottedcfg="$tmp/cfg.d"
+mkdir -p "$dottedcfg"
+printf '(defbackend envprobe :check "printf %%s \\"$SHTAR_DIR\\" > \\"%s\\"" :apply "true" :revert "true")\n(envprobe "x")\n(dir "~/dotted-config-dir")\n' \
+    "$tmp/seen-shtar-dir" > "$dottedcfg/config.lisp"
+invariant "a --dir with a dotted final component is read literally" 1 "$shtar" check --dir "$dottedcfg"
+expect_in "$tmp/out" "dotted-config-dir" "and the config in that directory is read"
+expect_in "$tmp/seen-shtar-dir" "$dottedcfg" "and SHTAR_DIR keeps the dotted directory"
+
+dottedlib="$tmp/l.ib"
+mkdir -p "$dottedlib"
+printf '(dir "~/from-dotted-lib")\n' > "$dottedlib/extmod.lisp"
+printf '(include "extmod")\n' > "$dottedcfg/include.lisp"
+invariant "a --lib-dir with a dotted final component is searched literally" 1 \
+    "$shtar" check --config "$dottedcfg/include.lisp" --lib-dir "$dottedlib"
+expect_in "$tmp/out" "from-dotted-lib" "and the module in that directory is found"
+
+dottedb="$tmp/back.ends"
+mkdir -p "$dottedb"
+cp "$root/backends/dir.lisp" "$dottedb/"
+printf '(dir "~/from-dotted-backend")\n' > "$tmp/dottedb-config.lisp"
+invariant "a --backend-dir with a dotted final component is loaded literally" 1 \
+    "$shtar" check --config "$tmp/dottedb-config.lisp" --backend-dir "$dottedb"
+expect_in "$tmp/out" "from-dotted-backend" "and the backend in that directory is loaded"
+
+dottedinit="$tmp/ini.t"
+invariant "init into a directory with a dotted final component" 0 "$shtar" init "$dottedinit"
+if [ -f "$dottedinit/config.lisp" ]; then ok "and the config lands at the dotted directory"; else bad "and the config lands at the dotted directory"; fi
 
 use_home wildrecord
 wildrec="$tmp/record*one.sexp"

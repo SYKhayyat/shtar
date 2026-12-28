@@ -5,7 +5,7 @@ compiled here, once; a symbol stays late-bound so redefining it still works."
   (let ((form (normalize-function designator)))
     (cond ((null form) nil)
           ((functionp form) form)
-          ((and (symbolp form) (fboundp form)) (symbol-function form))
+          ((and (symbolp form) (fboundp form)) form)
           (t (fail 'backend-error
                    "backend ~s :lisp names ~s, and the config defines no such function"
                    (string-downcase (string name)) designator)))))
@@ -42,12 +42,12 @@ compiled here, once; a symbol stays late-bound so redefining it still works."
                 "backend ~s says :after ~a, and no backend named ~a exists"
                 name target wanted))))))
 (defun check-one-shape (backend)
-  (when (and (backend-lisp backend)
-             (or (backend-run backend) (backend-check backend)
-                 (backend-apply backend)))
-    (fail 'backend-error
-          "backend ~s has both :lisp and commands; a backend is one or the other"
-          (backend-name backend))))
+  (let ((commands (loop for slot in '(run check apply revert list check-many covers)
+                        thereis (slot-value backend slot))))
+    (when (and (backend-lisp backend) commands)
+      (fail 'backend-error
+            "backend ~s has both :lisp and commands; a backend is one or the other"
+            (backend-name backend)))))
 (defun check-list-answerable (backend)
   "A list cannot be `complete' when there is no list."
   (when (and (backend-list-complete backend) (not (backend-list backend)))

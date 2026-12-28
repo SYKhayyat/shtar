@@ -3,15 +3,20 @@
 (in-package :shtar.backend)
 
 (defun as-directory (thing)
-  "THING as a directory pathname, whether it was written with a trailing slash
-or not."
+  "THING as a directory pathname, trailing slash or not; backends.d is one name."
   (let ((path (pathname thing)))
     (if (or (null (pathname-name path)) (equal (pathname-name path) ""))
         path
         (make-pathname :defaults path :name nil :type nil :version nil
                        :directory (append (or (pathname-directory path)
                                               '(:relative))
-                                          (list (pathname-name path)))))))
+                                          (list (directory-component path)))))))
+
+(defun directory-component (path)
+  "PATH's final component as written, name and type together."
+  (let ((name (pathname-name path))
+        (type (pathname-type path)))
+    (if type (concatenate 'string name "." type) name)))
 
 (defparameter *path-separator* #+win32 #\; #-win32 #\:
   "What separates directories in a search path. A semicolon on Windows: a

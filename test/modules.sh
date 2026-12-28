@@ -190,6 +190,55 @@ kill -INT "$pid" 2>/dev/null
 wait "$pid" 2>/dev/null
 : > "$HOME/stall-open"
 
+# managers: the module's own usage line works as written -------------------
+mkdir -p "$tmp/mgr/backends"
+cp "$root/lib/managers.lisp" "$tmp/mgr/"
+cat > "$tmp/mgr/backends/dnf.lisp" <<'LISP'
+(defbackend dnf
+  :check "false"
+  :apply "true")
+LISP
+example=$(sed -n 's/^;;;;   \((pkg "ncdu" :via.*)\)  *;.*$/\1/p' "$root/lib/managers.lisp" | head -n 1)
+printf '(include "managers")\n%s\n' "$example" > "$tmp/mgr/config.lisp"
+"$shtar" check --dir "$tmp/mgr" --backend-dir "$tmp/mgr/backends" > "$tmp/managers.out" 2>&1
+code=$?
+if [ "$code" = 1 ] && grep -qF '[ -- ] dnf' "$tmp/managers.out"; then
+    ok "the managers module's own usage line loads as written"
+else
+    bad "the managers module's own usage line loads as written (exit $code)"
+    sed -n '1,4p' "$tmp/managers.out"
+fi
+
+# native-paths: literal paths that hold wildcard characters ------------------
+mkdir -p "$tmp/native/backends"
+cp "$root/lib/native-paths.lisp" "$tmp/native/"
+printf 'payload\n' > "$HOME/source"
+cat > "$tmp/native/config.lisp" <<'LISP'
+(include "native-paths")
+(dir "~/a*b")
+(dir "~/q?dir")
+(dir "~/b[1]")
+(dir "~/src")
+(symlink "~/src" "~/link[x]")
+(file "~/source" "~/target?x")
+LISP
+"$shtar" sync --dir "$tmp/native" --backend-dir "$tmp/native/backends" > "$tmp/native.out" 2>&1
+code=$?
+if [ "$code" = 0 ] && [ -d "$HOME/a*b" ] && [ -d "$HOME/q?dir" ] && [ -d "$HOME/b[1]" ] && [ -L "$HOME/link[x]" ] && [ -f "$HOME/target?x" ]; then
+    ok "native-paths creates literal paths holding wildcard characters"
+else
+    bad "native-paths creates literal paths holding wildcard characters (exit $code)"
+    sed -n '1,6p' "$tmp/native.out"
+fi
+"$shtar" check --dir "$tmp/native" --backend-dir "$tmp/native/backends" > "$tmp/native-check.out" 2>&1
+code=$?
+if [ "$code" = 0 ]; then
+    ok "and check reads those same literal paths"
+else
+    bad "and check reads those same literal paths (exit $code)"
+    sed -n '1,6p' "$tmp/native-check.out"
+fi
+
 hermetic_check || FAIL=$((FAIL + 1))
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -1216,6 +1216,19 @@ expect_in   "and the error says so" "one or the other"
 rm -f "$cfg/backends/both.lisp"
 
 section
+### a :lisp backend named by a symbol stays late-bound --------------------
+
+cat > "$cfg/backends/late.lisp" <<'LISP'
+(defun late-note (action args) (declare (ignore action args)) t)
+(defbackend late :lisp 'late-note)
+(defun late-note (action args) (declare (ignore action args)) nil)
+LISP
+printf '(late "x")\n' > "$cfg/config.lisp"
+run check
+expect_code "redefining the function a :lisp backend names takes effect" 1
+expect_in   "and the statement is reported missing" "[ -- ] late"
+
+section
 ### every function-valued key takes an inline lambda ----------------------
 
 cat > "$cfg/backends/anon.lisp" <<'LISP'
