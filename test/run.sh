@@ -864,6 +864,10 @@ expect_in   "describe explains a verb" "Probe every statement"
 run describe nosuchname
 expect_code "an unknown name is refused" 2
 expect_in   "and the refusal says where to look" "shtar commands"
+run describe car
+expect_code "an inherited CL symbol is not a function the config defines" 2
+expect_in   "and describe calls it unknown" "no name car"
+expect_not_in "and never says it was defined in the config" "defined in the config"
 
 run doctor
 expect_code "doctor runs" 0
