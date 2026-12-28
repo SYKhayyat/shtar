@@ -12,7 +12,17 @@
   "Refuse a key no backend knows, so a typo in a backend file is not silence."
   (loop for (key value) on keys by #'cddr
         unless (member key *backend-keys*)
-          do (fail 'backend-error "backend ~s has an unknown key ~s" name key)))
+          do (fail 'backend-error "backend ~s has an unknown key ~s" name key))
+  (check-repeated-keys name keys))
+
+(defun check-repeated-keys (name keys)
+  "Refuse a key named twice: the first value would win unseen."
+  (let ((seen '()))
+    (loop for (key value) on keys by #'cddr
+          do (when (member key seen)
+               (fail 'backend-error
+                     "backend ~s names the key ~(~s~) twice" name key))
+             (push key seen))))
 
 (defun check-key-types (backend)
   "Refuse a backend whose keys hold something the engine cannot use."
