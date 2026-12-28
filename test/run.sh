@@ -545,6 +545,21 @@ expect_code "adopt of an empty listable backend exits 0" 0
 if [ -z "$out" ]; then ok "and prints nothing"; else bad "adopt printed something for an empty machine"; fi
 
 section
+### adopt a backend the config defines with defbackend --------------------
+
+cat > "$cfg/config.lisp" <<'LISP'
+(defbackend pool
+  :list  "printf '%s\\n' alpha beta"
+  :check "test -d {1}"
+  :apply "mkdir -p -- {1}"
+  :revert "rmdir -- {1}")
+(pool "alpha")
+LISP
+run adopt pool
+expect_code "adopt finds a backend the config defines with defbackend" 0
+expect_in   "and prints what it lists" '(pool "alpha")'
+
+section
 ### adopt pipe, the shipped :run backend ----------------------------------
 
 run adopt pipe
