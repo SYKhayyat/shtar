@@ -1,13 +1,13 @@
 (in-package :shtar.cli)
 (defun shtar-directory (options)
-  (or (getf options :dir)
+  (shtar.text:home-expand (or (getf options :dir)
       (environment-nonempty "SHTAR_DIR")
       (environment-path "XDG_CONFIG_HOME" "/shtar")
-      (format nil "~a/.config/shtar" (or (home-directory) ""))))
+      (format nil "~a/.config/shtar" (or (home-directory) "")))))
 (defun config-file (options)
-  (shtar.text:literal-namestring
+  (shtar.text:literal-namestring (shtar.text:home-expand
    (or (getf options :config)
-       (format nil "~a/config.lisp" (shtar-directory options)))))
+       (format nil "~a/config.lisp" (shtar-directory options))))))
 (defun backend-directory (options)
   "The search path: the backends shipped with this shtar, then yours.
 Later directories win in LOAD-BACKENDS, so a user backend shadows a shipped one."
@@ -19,7 +19,7 @@ Later directories win in LOAD-BACKENDS, so a user backend shadows a shipped one.
 (defun literal-search-path (text)
   "TEXT as a search path whose directories are read literally, wildcards included."
   (join-path (mapcar (lambda (dir)
-                       (if (string= dir "") dir (shtar.text:literal-namestring dir)))
+                       (if (string= dir "") dir (shtar.text:literal-namestring (shtar.text:home-expand dir))))
                      (split-path text))))
 (defun search-path (own shipped)
   "OWN and SHIPPED as one search path, joined with the platform's separator.
@@ -55,11 +55,11 @@ $SHTAR_SHIPPED names that directory outright, which a checkout and a test use."
 (defun record-file (options)
   "Machine state, so never in the config directory: that one is meant for git,
 and what one machine installed is not a fact about another."
-  (shtar.text:literal-namestring
+  (shtar.text:literal-namestring (shtar.text:home-expand
    (or (getf options :record)
        (environment-path "XDG_STATE_HOME" "/shtar/record.sexp")
        (format nil "~a/.local/state/shtar/record.sexp"
-               (or (home-directory) "")))))
+               (or (home-directory) ""))))))
 (defun absolute-pathname (thing)
   (merge-pathnames (shtar.text:home-expand (princ-to-string thing))))
 (defun absolute-directory (thing)

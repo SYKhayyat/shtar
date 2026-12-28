@@ -910,6 +910,31 @@ out=$(cd "$tmp/dash-run" && HOME="$home" "$SHTAR" sync --dir "$tmp/starter-dash"
 expect_code "the starter backend removes a path that starts with a dash" 0
 expect_no_file "and the dash-named file is gone" "$tmp/dash-run/-y"
 
+mkdir -p "$home/tilde-cfg" "$home/tilde-backends" "$home/tilde-lib" "$home/tilde-include"
+printf '(mark "tilde")\n' > "$home/tilde-cfg/config.lisp"
+cp "$cfg/backends/mark.lisp" "$home/tilde-backends/mark.lisp"
+printf '(mark "from-lib")\n' > "$home/tilde-lib/tildeish.lisp"
+printf '(include "tildeish")\n' > "$home/tilde-include/config.lisp"
+run check --dir "~/tilde-cfg" --backend-dir "$cfg/backends"
+expect_code "--dir with a leading ~ names the home directory" 1
+expect_in   "and reads the config there" "tilde"
+run check --dir "$home/tilde-cfg" --backend-dir "~/tilde-backends"
+expect_code "--backend-dir with a leading ~ names the home directory" 1
+expect_in   "and loads the backend there" "tilde"
+run check --config "~/tilde-cfg/config.lisp" --backend-dir "$cfg/backends"
+expect_code "--config with a leading ~ names the home directory" 1
+expect_in   "and reads the config file there" "tilde"
+run check --dir "$home/tilde-include" --backend-dir "$cfg/backends" --lib-dir "~/tilde-lib"
+expect_code "--lib-dir with a leading ~ finds the module in home" 1
+expect_in   "and reads the included statement" "from-lib"
+run sync --dir "$home/tilde-cfg" --backend-dir "$cfg/backends" --record "~/tilde-record.sexp"
+expect_code "sync with a leading ~ in --record succeeds" 0
+expect_file "and writes the record under home" "$home/tilde-record.sexp"
+out=$(cd "$tmp" && HOME="$home" "$SHTAR" init "~/tilde-init" 2>&1); code=$?
+expect_code "init with a leading ~ names the home directory" 0
+expect_file "and writes the config under home" "$home/tilde-init/config.lisp"
+expect_in   "and prints the expanded directory" "$home/tilde-init"
+
 run completion bash
 expect_in "completion writes a bash function" "complete -F _shtar shtar"
 run completion zsh
