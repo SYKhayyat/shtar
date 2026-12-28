@@ -914,6 +914,41 @@ else
     printf '%s\n' "$out" | head -4
 fi
 
+## zypper: an installed pattern cannot satisfy a package check ------------
+newcase zypper-check-pattern
+shipped zypper
+cat > "$fakebin/zypper" <<'SH'
+#!/bin/sh
+case "$*" in
+    (*search*)
+        printf '%s\n' 'S | Name | Summary | Type' '--+------+---------+------' \
+            'i | base | Minimal System | pattern' ;;
+    (*install*)
+        printf '%s\n' "$*" >> "$HOME/zypper.log" ;;
+    (*) exit 0 ;;
+esac
+SH
+chmod 755 "$fakebin/zypper"
+printf '(zypper "base")\n' > "$cfg/config.lisp"
+out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" check --no-record \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 1 ] && printf '%s' "$out" | grep -qF '[ -- ] zypper'; then
+    ok "zypper: an installed pattern does not satisfy a package check"
+else
+    bad "zypper: an installed pattern does not satisfy a package check (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+out=$(cd "$home" && PATH="$fakebin:$PATH" "$shtar" sync --no-record \
+      --dir "$cfg" --backend-dir "$cfg/backends" 2>&1)
+code=$?
+if [ "$code" = 0 ] && grep -qF 'install -y -- base' "$home/zypper.log" 2>/dev/null; then
+    ok "zypper: sync installs a package whose name is only an installed pattern"
+else
+    bad "zypper: sync installs a package whose name is only an installed pattern (exit $code)"
+    printf '%s\n' "$out" | head -4
+fi
+
 ## zypper: pattern and product rows are not packages -----------------------
 newcase zypper-pattern
 shipped zypper

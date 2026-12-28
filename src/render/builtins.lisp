@@ -10,8 +10,9 @@
    (let* ((entries (record-entries))
           (table (entry-table entries))
           (refusal (guard statements nil entries))
-          (veto (when (hooks :before-sync)
-                  (ask-hooks :before-sync (plan statements nil)))))
+          (veto (unless refusal
+                  (when (hooks :before-sync)
+                    (ask-hooks :before-sync (plan statements nil))))))
      (when refusal
        (fail 'run-error "emit stopped before writing a script: ~a" refusal))
      (when veto

@@ -1626,6 +1626,36 @@ run emit sh
 expect_code "emit sh stops when the :before-sync hook stops sync" 3
 expect_in   "and emit says why" "1 statement planned, 1 missing"
 expect_not_in "and writes no script" "#!/bin/sh"
+cp -r "$root/lib" "$cfg/"
+cat > "$cfg/config.lisp" <<'LISP'
+(include "guard")
+(setf *guard-limit* nil)
+(push "mark keep" *protected*)
+(mark "keep")
+(add-hook :before-sync 'note)
+(defun note (plan)
+  (with-open-file (s (merge-pathnames "hook-ran" (home)) :direction :output
+                     :if-exists :append :if-does-not-exist :create)
+    (write-line "ran" s))
+  nil)
+LISP
+run sync
+expect_code "a protected mark syncs" 0
+cat > "$cfg/config.lisp" <<'LISP'
+(include "guard")
+(setf *guard-limit* nil)
+(push "mark keep" *protected*)
+(add-hook :before-sync 'note)
+(defun note (plan)
+  (with-open-file (s (merge-pathnames "hook-ran" (home)) :direction :output
+                     :if-exists :append :if-does-not-exist :create)
+    (write-line "ran" s))
+  nil)
+LISP
+run emit sh
+expect_code "emit sh refuses a protected removal before any hook runs" 3
+expect_in   "and a guard-refused emit names the protected removal" "which *protected* names"
+expect_no_file "and a guard-refused emit runs no :before-sync hook" "$home/hook-ran"
 
 section
 ### lib/: include finds modules; the guard stops a sync that removes too much
