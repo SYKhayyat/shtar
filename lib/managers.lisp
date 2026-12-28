@@ -2,7 +2,7 @@
 ;;;;
 ;;;;   (include "managers")
 ;;;;   (pkg "ripgrep")              ; apt on Debian, dnf on Fedora: chosen here, once
-;;;;   (pkg "ncdu" :via dnf)        ; this line, that manager, and nothing else
+;;;;   (pkg "ncdu" :via "dnf")    ; this line, that manager, and nothing else
 ;;;;   (pkg "nodejs" :dnf "node")   ; under dnf the package is called node
 ;;;;   (setf *managers* '((dnf "dnf") (apt "apt-get")))   ; or reorder globally
 ;;;;
@@ -53,8 +53,8 @@ they are tried. Set it in the config to change the order or the set.")
     (funcall symbol package)))
 
 (defun pkg (name &rest options)
-  "Declare NAME with whichever manager is here. Options: :via MANAGER, or
-MANAGER NAME as a pair, so a package called one thing under apt and another
-under dnf is one line."
+  "Declare NAME with whichever manager is here. Options: :via \"MANAGER\" (a
+string: the symbol is the verb, which evaluates), or MANAGER NAME as a pair,
+so a package called one thing under apt and another under dnf is one line."
   (multiple-value-bind (manager package) (manager-of name options)
     (declare-with manager package)))
