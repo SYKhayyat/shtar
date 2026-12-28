@@ -1622,6 +1622,10 @@ run sync
 expect_code "a :before-sync string stops the sync" 3
 expect_in   "and the string says why" "1 statement planned, 1 missing"
 expect_no_file "nothing was installed" "$home/marks/planned"
+run emit sh
+expect_code "emit sh stops when the :before-sync hook stops sync" 3
+expect_in   "and emit says why" "1 statement planned, 1 missing"
+expect_not_in "and writes no script" "#!/bin/sh"
 
 section
 ### lib/: include finds modules; the guard stops a sync that removes too much
